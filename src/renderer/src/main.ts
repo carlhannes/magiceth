@@ -57,15 +57,19 @@ let lastSelection = ''
 // when it lifts: the WLAN lists re-sort on every push. That keeps the markup still, not the data
 // behind it, so the press handler repaints first and finds the pressed row again by its
 // `data-key`. Held only while the pressed element is still on the page — a form that draws itself
-// can replace it.
+// can replace it. A finger on the screen holds them back too, whatever it landed on, so a list
+// being dragged is not replaced under it: the browser cancels the press when a drag becomes a
+// scroll, but the finger is still down. Held only while what it landed on is still on the page, for
+// the same reason — and a touch whose element is gone never reports its end.
 let touched: Element | null = null
+let finger: Element | null = null
 let dirty = false
 
 function render(): void {
   // A form that draws itself also owns repainting, or a background event would wipe what is being
   // typed. The mode raises this flag while its editor is up.
   if (isRenderSuspended()) return
-  if (touched?.isConnected) {
+  if (touched?.isConnected || finger?.isConnected) {
     dirty = true
     return
   }
@@ -320,17 +324,55 @@ function lift(e: PointerEvent, cancelled: boolean): void {
   if (!start && !e.isPrimary) return
   down = null
   touched = null
+  // The finger is off the glass (touchend follows): let go of its hold too, so a press is counted
+  // against the screen as it is now. A cancel is the start of a scroll, with the finger still down.
+  if (!cancelled && e.pointerType === 'touch') finger = null
   if (start && !cancelled) {
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest(TARGET)
     const up = { x: e.clientX, y: e.clientY, t: e.timeStamp }
     if (isDeliberatePress(start.at, up, { touch: start.touch, sameTarget: under === start.el })) {
+      if (e.pointerType === 'touch') ghostUntil = e.timeStamp + GHOST_MS
       activate(start.el, start.touch)
     }
   }
   if (dirty) render()
 }
+app.addEventListener(
+  'touchstart',
+  (e) => {
+    finger = e.target as Element | null
+  },
+  { passive: true }
+)
+function fingerUp(e: TouchEvent): void {
+  if (e.touches.length > 0) return
+  finger = null
+  if (dirty) render()
+}
+document.addEventListener('touchend', fingerUp, { passive: true })
+document.addEventListener('touchcancel', fingerUp, { passive: true })
 document.addEventListener('pointerup', (e) => lift(e, false))
 document.addEventListener('pointercancel', (e) => lift(e, true))
+
+// After a tap the browser sends the mouse events it makes up for old pages — mousedown, mouseup,
+// click — at the same point. The tap has already acted and often changed the screen, so they would
+// land on whatever is there now: seen with real touch events, a tap on `N` focused the editor's
+// first field. They are swallowed before anything sees them, until the click that ends them. A
+// touchend cannot cancel them: its element was replaced and the event never reaches the document.
+const GHOST_MS = 800
+let ghostUntil = 0
+for (const type of ['mousedown', 'mouseup', 'click']) {
+  window.addEventListener(
+    type,
+    (e) => {
+      if (e.timeStamp > ghostUntil) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (type === 'click') ghostUntil = 0
+    },
+    { capture: true }
+  )
+}
 
 // A click with no pointer behind it (`detail` 0) is a button activated from the keyboard or by
 // assistive technology. A pointer's own click follows the press handled above and is ignored.

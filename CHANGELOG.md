@@ -29,7 +29,11 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
 - **A tap has to be meant.** A press acts when the finger lifts, on the button it landed on, after
   little movement and less than 0.8 s — sliding off, scrolling and a resting thumb do nothing. A
   tap on `M`, `U` or `Enter apply` asks first even on a dongle (a key still acts at once), and a
-  question raised by a tap is answered by the button beside it, not by tapping the key again.
+  question raised by a tap is answered by the button beside it, not by tapping the key again. A
+  mouse click acts like the key. The mouse events a browser sends after a tap no longer land on the
+  screen the tap opened.
+- **Plugins: `KeyHint.icon`** (API 1, by addition) picks an icon for a key from the app's list, and
+  a plugin's screen now has `Tab` in its legend, so it can be left by touch.
 - **The start screen sets the computer up.** Under the three modes it lists the tools the app leans
   on that are missing (`iw`, `curl`, `tcpdump` on a fresh Ubuntu) and `K` installs them with the
   system's package manager; on Linux, `A` installs, after a confirming press and one prompt, a

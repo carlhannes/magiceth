@@ -300,7 +300,11 @@ handlers there are and touch cannot drift from the keyboard. A press counts when
 when it was meant (`isDeliberatePress` in `gesture.ts`): the same target under the finger at both
 ends, less than 10 px of drift, and for touch less than 0.8 s down — a slide off a button, a scroll
 (the browser cancels the pointer) and a resting thumb do nothing. A click with no pointer behind it
-is a button activated from the keyboard or by assistive technology, and counts as a press. A tap on a list row or
+is a button activated from the keyboard or by assistive technology, and counts as a press. The
+mouse events a browser makes up after a tap (mousedown, mouseup, click) arrive after the tap has
+acted and often changed the screen, so for a moment after a touch press they are swallowed before
+anything sees them — with real touch events a tap on `N` otherwise focused the editor's first
+field. A tap on a list row or
 an adapter chip is translated into arrow presses from the selected row, the short way round since
 every list wraps, and a tap on the selected row is `Enter` — which is what lets a plugin's list,
 whose selection the plugin owns and the app cannot set, behave exactly like the app's own. Two
@@ -311,7 +315,7 @@ display text (`↑↓`, `Esc`, `N`); `pluginHints` maps those back to key values
 (`any`) as text.
 
 A press in progress holds `render()` back, so the row it came down on is still under it when it
-lifts. That keeps the markup still but not the data: the WLAN lists re-sort on every push.
+lifts, and so does a finger dragging a list. That keeps the markup still but not the data: the WLAN lists re-sort on every push.
 So the app's rows carry a `data-key` (a network's name, a BSSID, a profile or plugin id), the press
 handler repaints first and finds the tapped row again by it, and the WLAN screen keeps its own
 selection on the same network and access point across pushes (`setResult` in `wlan.ts`) rather
