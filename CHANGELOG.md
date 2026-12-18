@@ -32,8 +32,9 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
   question raised by a tap is answered by the button beside it, not by tapping the key again. A
   mouse click acts like the key. The mouse events a browser sends after a tap no longer land on the
   screen the tap opened. A thumb resting on the screen while the machine is held neither freezes it
-  nor blocks another finger's tap, and a question withdrawn while a finger is on its answer (a
-  dongle plugged in just then) takes the answer with it.
+  nor blocks another finger's tap, and a press acts on what was selected when it began: if a
+  dongle plugged in just then takes the selection, or withdraws the question being answered, the
+  press does nothing.
 - **Three key sizes and a layout that follows the window.** `Keys` in the top bar switches between
   large (for a finger), medium and small (a keyboard legend, without the pad); the choice is
   remembered, and a touch screen starts large. The arrangement follows the window's shape: the pad

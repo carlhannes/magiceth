@@ -84,6 +84,9 @@ function render(): void {
   const previous = app.querySelector<HTMLElement>('.scroll')
   const previousKey = previous?.dataset.view
   const offset = previous?.scrollTop ?? 0
+  // In a window too small for the frame the screen itself scrolls (styles.css); it keeps its place
+  // too, or every push update would throw the reader back to the top.
+  const outer = app.querySelector<HTMLElement>('.main')?.scrollTop ?? 0
 
   switch (getMode()) {
     case 'chooser':
@@ -112,6 +115,8 @@ function render(): void {
     // scrolled list steadily back towards the top.
     void next.scrollHeight
     next.scrollTop = offset
+    const main = app.querySelector<HTMLElement>('.main')
+    if (main) main.scrollTop = outer
   }
   followSelection(next)
 }
@@ -248,6 +253,13 @@ function liveItem(item: HTMLElement): HTMLElement | null {
   return [...app.querySelectorAll<HTMLElement>(kind)].find((el) => el.dataset.key === key) ?? null
 }
 
+/** What is selected on screen: the port chip and the list rows. A key acts on these. */
+function selection(): string {
+  return [...app.querySelectorAll<HTMLElement>('.chip.active, .profile.sel')]
+    .map((el) => el.dataset.key ?? el.textContent ?? '')
+    .join('\n')
+}
+
 /** Whether a button for the same key still stands in the same place (the notice, or not). */
 function stillOffered(el: HTMLElement, key: string): boolean {
   const inNotice = Boolean(el.closest('.notice'))
@@ -265,8 +277,11 @@ function nudgeNotice(): void {
   notice.classList.add('nudge')
 }
 
-/** What a deliberate press on a key button or a row does; `touch` for a finger or a pen. */
-function activate(el: HTMLElement, touch: boolean): void {
+/**
+ * What a deliberate press on a key button or a row does; `touch` for a finger or a pen. `subject` is
+ * what was selected when a pointer came down on it.
+ */
+function activate(el: HTMLElement, touch: boolean, subject?: string): void {
   // The topbar's own buttons (key size, keep on top) are settings of the window, not keys.
   const action = el.dataset.action
   if (action !== undefined) {
@@ -280,6 +295,9 @@ function activate(el: HTMLElement, touch: boolean): void {
     // it meant the screen it was made on.
     if (dirty) render()
     if (!el.isConnected && !stillOffered(el, key)) return
+    // Nor does it act on something else than it was pressed for: a dongle plugged in while the
+    // button was down takes the selection, and M would roll the new one.
+    if (subject !== undefined && selection() !== subject) return
     // By touch a question is answered by the button beside it in the notice bar, never by the key
     // that asked: that one is still under the finger, and a double tap would answer its own
     // question. A key or a mouse click on it answers as before.
@@ -323,7 +341,13 @@ function activate(el: HTMLElement, touch: boolean): void {
 // neither blocks another finger's tap nor counts itself. The element is compared by what is under
 // the point at lift, because a touch pointer stays captured by where it landed and its events
 // report that whatever happens.
-let down: { id: number; el: HTMLElement; at: PressPoint; touch: boolean } | null = null
+let down: {
+  id: number
+  el: HTMLElement
+  at: PressPoint
+  touch: boolean
+  subject: string
+} | null = null
 
 /** Let go of the repaint hold of a press, and repaint if something was held back. */
 function release(): void {
@@ -339,7 +363,8 @@ app.addEventListener('pointerdown', (e) => {
     id: e.pointerId,
     el,
     at: { x: e.clientX, y: e.clientY, t: e.timeStamp },
-    touch: e.pointerType !== 'mouse'
+    touch: e.pointerType !== 'mouse',
+    subject: selection()
   }
   down = press
   touched = el
@@ -367,7 +392,7 @@ function lift(e: PointerEvent, cancelled: boolean): void {
     const up = { x: e.clientX, y: e.clientY, t: e.timeStamp }
     if (isDeliberatePress(start.at, up, { touch: start.touch, sameTarget: under === start.el })) {
       if (e.pointerType === 'touch') ghostUntil = e.timeStamp + GHOST_MS
-      activate(start.el, start.touch)
+      activate(start.el, start.touch, start.subject)
     }
   }
   release()

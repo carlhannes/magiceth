@@ -90,6 +90,8 @@ async function toggleOnTop(): Promise<void> {
   const result = await window.api.setOnTop(!onTop)
   onTop = result.onTop
   if (result.message) setNotice(result.message)
+  // Set on the button too: an open form holds repaints back (see cycleKeySize).
+  document.querySelector('[data-action="ontop"]')?.setAttribute('aria-pressed', String(onTop))
   requestRender()
 }
 
