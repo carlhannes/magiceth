@@ -66,7 +66,7 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
   the second press, nor does the same key again within 0.4 s.
 - **The window fits the screen.** Its height is capped at the display's work area, so on an 11.6"
   laptop the legend is not pushed below the bottom edge, and on a small screen (a work area at most
-  1440 px wide: a 10–13" laptop or a tablet) it starts maximized, with the content in one column
+  1366 px wide: a 10–12" laptop or a tablet) it starts maximized, with the content in one column
   at most 1000 px wide.
 - **Whether a tool is installed is a PATH lookup**, not a `--version` run; it also looks in the sbin
   directories Debian keeps off a user's PATH, where `iw` lives.

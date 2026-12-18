@@ -51,7 +51,7 @@ function portLine(): string {
   const chips = adapters
     .map((d, i) => {
       const name = `${d.device} · ${d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'}`
-      return `<span class="chip${i === selected ? ' active' : ''}">${escapeHtml(name)}</span>`
+      return `<span class="chip${i === selected ? ' active' : ''}" data-key="${escapeHtml(d.device)}">${escapeHtml(name)}</span>`
     })
     .join('')
   // `data-step` tells a tap on a chip which keys walk this strip (main.ts); the others use ↑↓.
@@ -162,12 +162,18 @@ function drawForm(s: PluginScreen, block: FormBlock): void {
       </div>
     </section>`
   })
+  // One submit at a time: a double tap on Save must not reach the plugin twice.
+  let sending = false
   const submit = (): void => {
+    if (sending) return
     const values: Record<string, string> = {}
     for (const input of app.querySelectorAll<HTMLInputElement>('input[data-key]')) {
       values[input.dataset.key ?? ''] = input.value
     }
-    void window.api.submitPluginForm(block.id, values)
+    sending = true
+    void window.api.submitPluginForm(block.id, values).finally(() => {
+      sending = false
+    })
   }
   ;(document.getElementById('f-save') as HTMLElement).addEventListener('click', submit)
   ;(document.getElementById('f-cancel') as HTMLElement).addEventListener('click', () =>

@@ -169,9 +169,11 @@ asks it to sweep and reads `iw dev <wlan> scan dump`, which needs no privilege.
 Everything in the legend is a button and every row can be tapped; a tap sends the same key the
 legend shows. Check, without touching the keyboard:
 
-- **The window.** On a screen whose work area is at most 1440 logical px wide the app starts
-  maximized. Expected: maximized from the first frame, the legend on one line in landscape, and
-  every key, chip and row at least 48 px tall. Note the scale GNOME picked (Settings → Displays, or
+- **The window.** On a screen whose work area is at most 1366 logical px wide the app starts
+  maximized. Expected: maximized from the first frame and focused (a key typed at once lands in
+  it), the legend on one line in landscape, and
+  every key, chip and row at least 48 px tall. It should be a native Wayland window: `xlsclients`
+  (package `x11-utils`) must not list it; if it does, it runs through XWayland. Note the scale GNOME picked (Settings → Displays, or
   `gdctl show`) and the window's content size, for the log.
 - A tap on a legend key does what the key does; a tap on a row selects it; a second tap on a
   selected row opens it — except a profile row, which a tap only selects (`Enter apply` or the

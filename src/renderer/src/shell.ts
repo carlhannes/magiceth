@@ -36,8 +36,15 @@ export function getNotice(): string | null {
   return notice
 }
 
+/**
+ * Replace what the bar says. A question still waiting is withdrawn with its text: a background
+ * event writing over it must not leave the answer armed beside words that no longer ask anything.
+ * A key handler has already consumed its question by the time it writes, so only those background
+ * writes withdraw one.
+ */
 export function setNotice(value: string | null): void {
   notice = value
+  pendingAction = null
 }
 
 // --- Pending confirmations ---
@@ -185,7 +192,10 @@ export const FORM_FOOTER: Hint[] = [
  * Enter itself and marks the event handled). Both forms draw their Save as `#f-save`.
  */
 export function saveFormFromKey(e: KeyboardEvent): void {
-  if (e.key !== 'Enter' || e.defaultPrevented) return
+  if (e.key !== 'Enter' || e.defaultPrevented || e.repeat) return
+  // Enter on one of the form's own controls is that control's: on Cancel it cancels, on the mode
+  // list it opens the list. Only an Enter from outside the form — the legend — saves.
+  if (e.target instanceof Element && e.target.closest('.editor')) return
   document.getElementById('f-save')?.click()
   e.preventDefault()
 }

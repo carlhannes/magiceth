@@ -453,7 +453,11 @@ function renderEditor(): void {
   ;(document.getElementById('f-name') as HTMLInputElement).focus()
 }
 
+/** One save at a time: a double tap on Save, or Enter held down, must not create the profile twice. */
+let saving = false
+
 async function submitEditor(): Promise<void> {
+  if (saving) return
   const draft: ProfileDraftInput = {
     id: editorProfile?.id,
     name: fieldValue('f-name'),
@@ -470,6 +474,7 @@ async function submitEditor(): Promise<void> {
     if (errEl) errEl.textContent = result.error
     return
   }
+  saving = true
   try {
     const wasEdit = Boolean(editorProfile)
     profiles = await window.api.saveProfile(result.profile)
@@ -481,6 +486,8 @@ async function submitEditor(): Promise<void> {
   } catch (e) {
     if (errEl) errEl.textContent = `Could not save: ${String(e)}`
     return
+  } finally {
+    saving = false
   }
   closeEditor()
 }
@@ -541,10 +548,12 @@ export function renderEthernet(): string {
     // The selector says which port everything below belongs to, so it stays put.
     status: renderSelector(),
     footer: footerHints(),
+    // An open sub-view goes first: under the port's whole readout, a short screen shows one row of
+    // it at most, and the readout is what you came from.
     body: `
-    ${renderDiagnostics(d)}
+    ${renderPanel()}
     ${renderInfo(d)}
-    ${renderPanel()}`
+    ${renderDiagnostics(d)}`
   })
 }
 

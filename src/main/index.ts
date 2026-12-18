@@ -49,11 +49,11 @@ function interfaceSignature(): string {
 }
 
 /**
- * A work area at most this wide (in logical px) is a small screen: a 10–13" laptop or a tablet,
+ * A work area at most this wide (in logical px) is a small screen: a 10–12" laptop or a tablet,
  * where the narrow window wastes the screen and every finger target in it is smaller than it has to
  * be. There the window starts maximized; on a larger screen it opens narrow beside other work.
  */
-const SMALL_SCREEN_WIDTH = 1440
+const SMALL_SCREEN_WIDTH = 1366
 
 function createWindow(): BrowserWindow {
   const workArea = screen.getPrimaryDisplay().workAreaSize
@@ -73,9 +73,10 @@ function createWindow(): BrowserWindow {
   })
 
   win.on('ready-to-show', () => {
-    // maximize() shows the window as well, maximized from its first frame.
+    // maximize() shows the window, maximized from its first frame, but does not focus it; show()
+    // does, so the first keystroke lands in the app.
     if (workArea.width <= SMALL_SCREEN_WIDTH) win.maximize()
-    else win.show()
+    win.show()
   })
 
   if (process.env['ELECTRON_RENDERER_URL']) {

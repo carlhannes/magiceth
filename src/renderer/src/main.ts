@@ -39,9 +39,11 @@ import {
 const TAB_ORDER: Mode[] = ['ethernet', 'wlan', 'configure']
 
 /**
- * Which row was highlighted at the last paint, as view plus position. Compared rather than stored
- * as a flag so the selection is only scrolled into view when it actually moved — a push update
- * arriving while someone is reading further down the list must not drag them back to it.
+ * Which row was highlighted at the last paint, as view plus the row's identity (its `data-key`, or
+ * its position where it has none). Compared rather than stored as a flag so the selection is only
+ * scrolled into view when it actually moved — a push update arriving while someone is reading
+ * further down the list must not drag them back to it, including one that re-sorts the list and so
+ * moves the selected network to another position.
  */
 let lastSelection = ''
 
@@ -112,7 +114,7 @@ function followSelection(scroll: HTMLElement | null): void {
   const selected = scroll?.querySelector<HTMLElement>('.sel')
   const siblings = selected?.parentElement?.children
   const position = selected && siblings ? [...siblings].indexOf(selected) : -1
-  const selection = `${scroll?.dataset.view ?? ''}#${position}`
+  const selection = `${scroll?.dataset.view ?? ''}#${selected?.dataset.key ?? position}`
   if (selection === lastSelection) return
   lastSelection = selection
   selected?.scrollIntoView({ block: 'nearest' })
