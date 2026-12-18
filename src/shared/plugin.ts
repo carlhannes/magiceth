@@ -108,6 +108,12 @@ export type Block =
 export interface KeyHint {
   key: string
   label: string
+  /**
+   * What the key's button shows on a touch screen, beside a small badge of the key: one of the icon
+   * names listed in docs/PLUGINS.md (`add`, `edit`, `delete`…). Without one, or with a name the
+   * app does not know, the button shows the key. The navigation keys have icons of their own.
+   */
+  icon?: string
 }
 
 /** What `render()` returns: the whole screen below the topbar. */

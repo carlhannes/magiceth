@@ -129,6 +129,11 @@ What a failure does:
   on the selected row as `Enter`. The short way round assumes the list wraps from the last row to
   the first, as the app's own lists do: in a list that stops at its ends, a tap on a row that is
   nearer the other way round stops at the end instead.
+- `icon` on a key — optional: what its button shows on a touch screen, with the key as a small badge
+  in the corner; by keyboard the button shows the key. The label is always shown. One of:
+  `up`, `down`, `left`, `right`, `enter`, `back`, `next`, `refresh`, `shuffle`, `list`, `chip`, `save`, `undo`, `radar`, `gauge`, `add`, `edit`, `delete`, `chart`, `folder`, `record`, `stop`, `listen`, `location`, `pin`, `ethernet`, `wifi`, `settings`, `download`, `shield`, `check`, `search`, `info`, `play`, `warning`, `link`, `close`. The names say what a button does, not what the
+  picture is, and none is ever removed. Any other name, or none, shows the key. The arrows,
+  `Enter`, `Esc` and `Tab` have icons of their own in the pad.
 
 ### Blocks
 
@@ -472,6 +477,12 @@ export type Block =
 export interface KeyHint {
   key: string
   label: string
+  /**
+   * What the key's button shows on a touch screen, beside a small badge of the key: one of the icon
+   * names listed in docs/PLUGINS.md (`add`, `edit`, `delete`…). Without one, or with a name the
+   * app does not know, the button shows the key. The navigation keys have icons of their own.
+   */
+  icon?: string
 }
 
 /** What `render()` returns: the whole screen below the topbar. */
@@ -668,6 +679,8 @@ export interface PluginModule {
 
 ## Changes to this API
 
+- **1, addition** — 2026-12-18. `KeyHint.icon`: an icon for the key's button on a touch screen,
+  from the app's list of names.
 - **1, addition** — 2026-10-27. `DhcpSpec.shareInternet`, and `upstream` on the `address` event:
   the host shares this computer's internet with the link for the session (macOS).
 - **1** — 2026-10-27. Initial version, locked. `PluginHost`: `device`, `readNetInfo`, `log`,

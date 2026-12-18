@@ -272,9 +272,9 @@ export function activate(host: PluginHost): PluginInstance {
       keys: [
         { key: '↑↓', label: 'select' },
         { key: 'Enter', label: 'start' },
-        { key: 'N', label: 'new' },
-        { key: 'E', label: 'edit' },
-        { key: 'D', label: 'delete' }
+        { key: 'N', label: 'new', icon: 'add' },
+        { key: 'E', label: 'edit', icon: 'edit' },
+        { key: 'D', label: 'delete', icon: 'delete' }
       ]
     }
   }
@@ -403,7 +403,7 @@ export function activate(host: PluginHost): PluginInstance {
       busy: live && !r.listening,
       running: live,
       blocks,
-      keys: [{ key: 'S', label: live ? 'stop' : 'back to the list' }]
+      keys: [{ key: 'S', label: live ? 'stop' : 'back to the list', icon: live ? 'stop' : 'list' }]
     }
   }
 

@@ -55,7 +55,7 @@ module.exports = {
           blocks,
           keys: [
             { key: '↑↓', label: 'pick' },
-            { key: 'N', label: 'name' },
+            { key: 'N', label: 'name', icon: 'edit' },
             { key: 'any', label: 'counts' }
           ]
         }

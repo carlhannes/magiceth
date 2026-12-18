@@ -3,6 +3,7 @@
 // drawn here: the form takes over the screen and reads its fields back, which configure.ts does.
 
 import type { Block, KeyHint } from '../../shared/plugin'
+import { isIconName } from './icons'
 import { escapeHtml } from './view'
 import type { Hint } from './view'
 
@@ -85,5 +86,9 @@ function keysFor(display: string): string[] {
 
 /** A plugin's legend as the shell's hints: the same entries, with the keys a tap should send. */
 export function pluginHints(keys: KeyHint[]): Hint[] {
-  return keys.map(({ key, label }) => ({ keys: keysFor(key), label }))
+  return keys.map(({ key, label, icon }) => ({
+    keys: keysFor(key),
+    label,
+    ...(icon !== undefined && isIconName(icon) ? { icon } : {})
+  }))
 }
