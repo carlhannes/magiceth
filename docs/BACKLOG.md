@@ -71,6 +71,14 @@ suit a real finger (`gesture.ts`), are the first things to watch. LINUX-TEST.md 
   upright that is about 200 px for two buttons. Swapping the pad for two wide buttons would break
   "the same seven keys everywhere", so it is a deliberate call, not made yet.
 - **The start screen's pad is mostly dimmed.** ↑↓ and `Enter` could pick a card, as in every list.
+- **A form's own buttons and a plugin's keys are outside the deliberate-press rule.** A finger resting
+  1.2 s on the form's Save still saves when it lifts (it is a plain button), and two quick taps on a
+  plugin's `D` delete (the plugin asks for the second press, and a second tap is one). Routing the
+  form's buttons through the press handler and holding a plugin's confirmation to the same 0.4 s as
+  the app's own would close both.
+- **Risky keys can sit beside the pad.** In the tile layouts the last tiles (`roll MAC`, `undo`) end
+  up next to `Esc` and `Tab`. Nothing fires by mistake (a tap asks first), but a gap row before the
+  pad, or the risky tiles first, would keep them out of the thumb's way.
 - **`GLYPH`/`WORD` in plugin-view.ts is roughly the inverse of `KEY_NAMES` in view.ts**, the same
   rule kept in two places.
 - **Opening the profile panel with no profiles** divides by zero in the arrow handlers (`% 0` is
