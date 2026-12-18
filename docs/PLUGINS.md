@@ -131,7 +131,7 @@ What a failure does:
   nearer the other way round stops at the end instead.
 - `icon` on a key — optional: what its button shows on a touch screen, with the key as a small badge
   in the corner; by keyboard the button shows the key. The label is always shown. One of:
-  `up`, `down`, `left`, `right`, `enter`, `back`, `next`, `refresh`, `shuffle`, `list`, `chip`, `save`, `undo`, `radar`, `gauge`, `add`, `edit`, `delete`, `chart`, `folder`, `record`, `stop`, `listen`, `location`, `pin`, `ethernet`, `wifi`, `settings`, `download`, `shield`, `check`, `search`, `info`, `play`, `warning`, `link`, `close`. The names say what a button does, not what the
+  `up`, `down`, `left`, `right`, `enter`, `back`, `next`, `refresh`, `shuffle`, `list`, `chip`, `save`, `undo`, `radar`, `gauge`, `add`, `edit`, `delete`, `chart`, `folder`, `record`, `stop`, `listen`, `location`, `pin`, `ethernet`, `wifi`, `settings`, `download`, `shield`, `check`, `search`, `info`, `play`, `warning`, `link`, `close`, `size`, `hold`. The names say what a button does, not what the
   picture is, and none is ever removed. Any other name, or none, shows the key. The arrows,
   `Enter`, `Esc` and `Tab` have icons of their own in the pad.
 

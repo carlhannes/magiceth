@@ -328,6 +328,22 @@ is one column at most 1000 px wide. On a work area at most 1366 px wide (`SMALL_
 `src/main/index.ts`) the window starts maximized. Screen width is the test rather than touch
 support because Electron reports `Display.touchSupport` as `unknown` on Linux.
 
+**Key sizes and window shapes.** The keys come in three sizes, switched by a button in the topbar
+and kept in `localStorage` (`KeySize` in `shell.ts`, `data-size` on the root): large (48 px keys, a
+64 px pad), medium (40 px, 52 px) and small, a keyboard's legend in which the pad is folded back
+into the key row (`orderLegend`). A touch screen starts large, anything else small. The size sets
+a handful of CSS variables (`--target`, `--cap-h`, `--cap-w`, `--pad-key`); the window's shape
+chooses the arrangement by media queries alone: wide, the pad stands at the right edge; upright or
+under 900 px wide, it sits under the screen with the key row beside it; under 600 px the key row
+becomes a grid of equal tiles above the pad; under 560 px high the pad shrinks. The keys keep their
+order in every arrangement. The window cannot be made smaller than 340×420 px.
+
+**Keep on top.** The topbar's other button asks the main process to keep the window above others
+(`setOnTop`, `BrowserWindow.setAlwaysOnTop`) and shows what the window is now. Under Wayland no
+protocol lets a window do that, so there the main process refuses and the notice names GNOME's own
+"Always on Top" in the window menu. The two topbar buttons are window settings, not keys: they
+carry `data-action` rather than `data-press` and appear in no legend.
+
 Each key button has two faces in one cell, a keycap and an icon (`icons.ts`, path data copied from
 Lucide under its ISC licence, by the app's own names) with the key as a small badge. CSS shows one
 from `data-input` on the root (`setInputMode` in `shell.ts`): `touch` after a touch or pen press,

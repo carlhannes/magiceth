@@ -32,7 +32,7 @@ import {
   pluginSubmit
 } from './plugins/loader'
 import { getPlatform } from './platform'
-import type { Adapter, Profile, ReconfigResult } from '../shared/types'
+import type { Adapter, OnTopResult, Profile, ReconfigResult } from '../shared/types'
 import type { KeyPress } from '../shared/plugin'
 
 // The hotplug probe: a signature over os.networkInterfaces() (platform-independent, no
@@ -62,6 +62,9 @@ function createWindow(): BrowserWindow {
     // Tall enough for a port's whole readout, but never taller than the screen: on an 11.6" laptop
     // the work area is under 800 px and a window that overruns it hides the key legend.
     height: Math.min(820, workArea.height),
+    // The layout holds down to a phone-sized column (styles.css); below that nothing fits.
+    minWidth: 340,
+    minHeight: 420,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -199,6 +202,21 @@ app.whenReady().then(() => {
   ipcMain.handle('recordings:list', () => listRecordings())
   ipcMain.handle('recordings:read', (_event, id: string) => readRecording(id))
   ipcMain.handle('recordings:reveal', (_event, id: string) => revealRecording(id))
+  ipcMain.handle('window:onTop', (event, on: boolean): OnTopResult => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return { onTop: false }
+    // Under Wayland no protocol lets a window put itself above others: the call would do nothing
+    // and the button would lie. GNOME offers it itself, in the window menu.
+    if (process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland') {
+      return {
+        onTop: false,
+        message:
+          'Here the desktop decides what stays on top: press Alt+Space (or right-click the title bar) and pick "Always on Top".'
+      }
+    }
+    win.setAlwaysOnTop(on)
+    return { onTop: win.isAlwaysOnTop() }
+  })
 
   // Profiles
   ipcMain.handle('profiles:list', () => loadProfiles())

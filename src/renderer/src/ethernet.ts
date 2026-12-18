@@ -117,8 +117,8 @@ function renderSelector(): string {
     .map((d, i) => {
       // Lead with the device: it is the one thing guaranteed unique, so two adapters of the same
       // model stay tellable apart. The vendor is dropped — the card below spells it out in full.
-      const name = `${d.device} · ${d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'}`
-      return `<span class="chip${i === selected ? ' active' : ''}${inert}" data-key="${escapeHtml(d.device)}">${escapeHtml(name)}</span>`
+      const model = d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'
+      return `<span class="chip${i === selected ? ' active' : ''}${inert}" data-key="${escapeHtml(d.device)}">${escapeHtml(d.device)}<span class="chip-model">&nbsp;· ${escapeHtml(model)}</span></span>`
     })
     .join('')
   return `<div class="selector">${chips}</div>`

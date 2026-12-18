@@ -203,6 +203,11 @@ screen. Check, without touching the keyboard:
   app centres a focused field and keeps Save and Cancel in the legend.
 - Start a recording in Wi-Fi mode and fling-scroll the list while it updates: does the scroll
   position survive the re-render? While the list re-sorts, tap a network: the one tapped opens.
+- **Key sizes.** Tap `Keys` in the top bar: large → medium → small → large. Small has no pad and
+  the arrows sit first in the key row. Note which size felt right for a thumb, and whether medium
+  is still easy to hit. Quit and start the app: the size is the one last chosen.
+- **On top.** Tap `On top`: under Wayland the notice should name Alt+Space → Always on Top, and
+  that menu entry should work. Under an X11 session the window should stay above others.
 - Rotate the machine into tablet mode and upright: the pad moves under the screen at the right,
   with the key row beside it, and both stay reachable.
 

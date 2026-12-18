@@ -442,6 +442,12 @@ export interface SetupOutcome {
   message: string
 }
 
+/** The answer to `setOnTop`: whether the window now stays above others, and why not if it was refused. */
+export interface OnTopResult {
+  onTop: boolean
+  message?: string
+}
+
 export interface MagicethApi {
   /** What the start screen may offer to fix. Everything `ok` is not shown. */
   setupStatus(): Promise<SetupItem[]>
@@ -481,6 +487,8 @@ export interface MagicethApi {
   readRecording(id: string): Promise<SavedRecording | null>
   /** Opens the platform file manager with the recording selected. */
   revealRecording(id: string): Promise<void>
+  /** Keep the window above other windows, or let it go. What the window is now, and why not if refused. */
+  setOnTop(on: boolean): Promise<OnTopResult>
   listProfiles(): Promise<Profile[]>
   saveCurrentAsProfile(device: string, name: string): Promise<Profile[]>
   saveProfile(profile: Profile): Promise<Profile[]>

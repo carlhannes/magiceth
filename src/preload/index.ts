@@ -12,7 +12,8 @@ import type {
   RecordingSummary,
   SavedRecording,
   SetupItem,
-  SetupOutcome
+  SetupOutcome,
+  OnTopResult
 } from '../shared/types'
 import type { KeyPress, PluginActivation, PluginManifest, PluginScreen } from '../shared/plugin'
 
@@ -68,6 +69,7 @@ const api: MagicethApi = {
   readRecording: (id: string): Promise<SavedRecording | null> =>
     ipcRenderer.invoke('recordings:read', id),
   revealRecording: (id: string): Promise<void> => ipcRenderer.invoke('recordings:reveal', id),
+  setOnTop: (on: boolean): Promise<OnTopResult> => ipcRenderer.invoke('window:onTop', on),
   listProfiles: (): Promise<Profile[]> => ipcRenderer.invoke('profiles:list'),
   saveCurrentAsProfile: (device: string, name: string): Promise<Profile[]> =>
     ipcRenderer.invoke('profiles:saveCurrent', device, name),

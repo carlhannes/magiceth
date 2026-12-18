@@ -49,8 +49,8 @@ function portLine(): string {
     return `<div class="selector"><span class="selector-hint">waiting for a port…</span></div>`
   const chips = adapters
     .map((d, i) => {
-      const name = `${d.device} · ${d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'}`
-      return `<span class="chip${i === selected ? ' active' : ''}" data-key="${escapeHtml(d.device)}">${escapeHtml(name)}</span>`
+      const model = d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'
+      return `<span class="chip${i === selected ? ' active' : ''}" data-key="${escapeHtml(d.device)}">${escapeHtml(d.device)}<span class="chip-model">&nbsp;· ${escapeHtml(model)}</span></span>`
     })
     .join('')
   // `data-step` tells a tap on a chip which keys walk this strip (main.ts); the others use ↑↓. The

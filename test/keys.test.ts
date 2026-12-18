@@ -54,7 +54,7 @@ describe('renderHints', () => {
     expect([...html.matchAll(/data-press="([^"]+)"/g)].map((m) => m[1])).toEqual(['m', '1', 'e'])
     expect(html).toContain('class="key risky"')
     expect(html).toContain('<span class="kc">M</span><svg')
-    expect(html).toContain('<span class="keys">type to search</span>')
+    expect(html).toContain('<span class="keys text">type to search</span>')
   })
 
   it('marks only the entry whose key is waiting for a confirming press', () => {

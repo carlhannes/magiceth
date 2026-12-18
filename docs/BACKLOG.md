@@ -62,8 +62,16 @@ suit a real finger (`gesture.ts`), are the first things to watch. LINUX-TEST.md 
 - **A long recording is stopped by one tap.** `Esc` and `Tab` end a Wi-Fi recording or a port
   survey at once, and the pad sits where the hands hold a tablet. Configure already asks before
   leaving a running plugin (`LEAVE_EXPLAINER`); the same question would fit here.
-- **A risky key's divider can stand alone.** When the key row wraps, the line that sets the risky
-  keys apart can start a row of its own; CSS cannot tell a wrapped item from the first in a row.
+- **A risky key's divider can stand alone** in the one-line key row of a wide window when it wraps;
+  the tile layouts drop the divider and keep the amber edge.
+- **A question pushes the screen down.** The notice is part of the flow, so a question moves the
+  chips and rows by a line or two. A tap aimed just then lifts on something else and is dropped
+  (the same-target rule), so nothing wrong fires, but it is a lost tap; overlaying the notice
+  would keep things still.
+- **A form spends the pad on two keys.** While editing only `Esc cancel` and `Enter save` are live;
+  upright that is about 200 px for two buttons. Swapping the pad for two wide buttons would break
+  "the same seven keys everywhere", so it is a deliberate call, not made yet.
+- **The start screen's pad is mostly dimmed.** ↑↓ and `Enter` could pick a card, as in every list.
 - **`GLYPH`/`WORD` in plugin-view.ts is roughly the inverse of `KEY_NAMES` in view.ts**, the same
   rule kept in two places.
 - **Opening the profile panel with no profiles** divides by zero in the arrow handlers (`% 0` is

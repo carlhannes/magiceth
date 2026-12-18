@@ -32,6 +32,13 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
   question raised by a tap is answered by the button beside it, not by tapping the key again. A
   mouse click acts like the key. The mouse events a browser sends after a tap no longer land on the
   screen the tap opened.
+- **Three key sizes and a layout that follows the window.** `Keys` in the top bar switches between
+  large (for a finger), medium and small (a keyboard legend, without the pad); the choice is
+  remembered, and a touch screen starts large. The arrangement follows the window's shape: the pad
+  at the right edge when wide, under the screen when upright, and a narrow column beside other work
+  gets the keys as a grid of tiles above the pad.
+- **Keep on top.** `On top` in the top bar keeps the window above others on macOS, Windows and
+  Linux under X11. Under Wayland the desktop decides, and the app says where GNOME offers it.
 - **Plugins: `KeyHint.icon`** (API 1, by addition) picks an icon for a key from the app's list, and
   a plugin's screen now has `Tab` in its legend, so it can be left by touch.
 - **The start screen sets the computer up.** Under the three modes it lists the tools the app leans

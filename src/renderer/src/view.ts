@@ -94,6 +94,11 @@ function isPadKey(key: string): key is PadKey {
   return (PAD_KEYS as readonly string[]).includes(key)
 }
 
+/** A legend in drawing order: the screen's order, with the risky entries moved to the end. */
+export function orderLegend(hints: Hint[]): Hint[] {
+  return [...hints.filter((h) => !h.risky), ...hints.filter((h) => h.risky)]
+}
+
 /**
  * A screen's legend in two parts: what its pad keys do (a label per key; a key the screen does not
  * use is absent and drawn dimmed), and the rest, its own actions. An entry that names a pad key and
@@ -111,7 +116,7 @@ export function splitLegend(hints: Hint[]): {
     const rest = h.keys.filter((k) => !isPadKey(k))
     if (rest.length > 0 || h.keys.length === 0) actions.push({ ...h, keys: rest })
   }
-  return { pad, actions: [...actions.filter((h) => !h.risky), ...actions.filter((h) => h.risky)] }
+  return { pad, actions: orderLegend(actions) }
 }
 
 /**
@@ -139,7 +144,7 @@ export function renderHints(hints: Hint[], pendingKey?: string): string {
       const confirm = pendingKey !== undefined && h.keys.includes(pendingKey) ? ' confirm' : ''
       const risky = h.risky ? ' risky' : ''
       const label = escapeHtml(h.label)
-      if (h.keys.length === 0) return `<span class="keys">${label}</span>`
+      if (h.keys.length === 0) return `<span class="keys text">${label}</span>`
       const press = (k: string): string => `data-press="${escapeHtml(k)}"`
       if (h.keys.length === 1) {
         const k = h.keys[0]

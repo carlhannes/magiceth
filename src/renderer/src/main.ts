@@ -16,6 +16,7 @@ import {
   getPending,
   isEarlyAnswer,
   isTap,
+  runAction,
   isRenderSuspended,
   renderChooser,
   requestRender,
@@ -228,7 +229,7 @@ function press(key: string, touch = false): void {
  * marked `inert` only shows where you are: the arrow keys belong to something else on that screen.
  */
 const ITEM = '.profile, .chip:not(.inert)'
-const TARGET = `[data-press], ${ITEM}`
+const TARGET = `[data-press], [data-action], ${ITEM}`
 
 /**
  * The tapped row as it is on screen now. A repaint held back while the finger was down happens
@@ -256,6 +257,12 @@ function nudgeNotice(): void {
 
 /** What a deliberate press on a key button or a row does; `touch` for a finger or a pen. */
 function activate(el: HTMLElement, touch: boolean): void {
+  // The topbar's own buttons (key size, keep on top) are settings of the window, not keys.
+  const action = el.dataset.action
+  if (action !== undefined) {
+    runAction(action)
+    return
+  }
   const key = el.dataset.press
   if (key !== undefined) {
     // By touch a question is answered by the button beside it in the notice bar, never by the key

@@ -546,7 +546,7 @@ function footerHints(): Hint[] {
             {
               keys: ['k'],
               label: heldOn(currentAp()) ? 'sweep again' : 'hold channel',
-              icon: 'pin'
+              icon: 'hold'
             }
           ]
         : []

@@ -320,6 +320,30 @@ async function tapRow(title) {
 
 async function run() {
   await expectSelector('.chooser')
+
+  // The key size is the topbar button's to change, and it cycles: walk it to large, where the pad
+  // exists, checking on the way that small folds the pad away. The person's own choice is put back
+  // afterwards (this runs on the app's real profile).
+  const sizeNow = () => evalIn(page, () => document.documentElement.dataset.size)
+  for (let i = 0; i < 3 && (await sizeNow()) !== 'large'; i++) {
+    if ((await sizeNow()) === 'small') {
+      if (await evalIn(page, () => Boolean(document.querySelector('.pad'))))
+        throw new Error('the small key size still shows the pad')
+    }
+    await tap('[data-action="size"]')
+  }
+  if ((await sizeNow()) !== 'large') throw new Error('the key size button never reached large')
+  await expectSelector('.pad')
+
+  // Keep on top asks the main process and shows what the window is now; off again afterwards.
+  const pinned = () =>
+    evalIn(page, () =>
+      document.querySelector('[data-action="ontop"]')?.getAttribute('aria-pressed')
+    )
+  await tap('[data-action="ontop"]')
+  await until(async () => (await pinned()) === 'true', 'the window kept on top', 3000)
+  await tap('[data-action="ontop"]')
+  await until(async () => (await pinned()) === 'false', 'the window let go', 3000)
   await press('3')
   await expectText('UniFi adoption')
   await expectText('Hello plugin')
@@ -558,6 +582,7 @@ async function run() {
 }
 
 let failed = false
+const savedSize = await evalIn(page, () => localStorage.getItem('magiceth.keySize'))
 try {
   await run()
 } catch (err) {
@@ -569,6 +594,14 @@ try {
   )
 }
 
+await evalIn(
+  page,
+  (v) =>
+    v === null
+      ? localStorage.removeItem('magiceth.keySize')
+      : localStorage.setItem('magiceth.keySize', v),
+  savedSize
+).catch(() => undefined)
 await inMain('e.app.quit()').catch(() => undefined)
 page.close()
 main.close()

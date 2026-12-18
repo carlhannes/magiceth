@@ -4,7 +4,8 @@
 // Configure mode all import from this file; this file imports none of them, so the dependency only
 // ever points one way and main.ts is the single place that knows they all exist.
 
-import { escapeHtml, keyLabel, renderHints, renderPad, splitLegend } from './view'
+import { escapeHtml, keyLabel, orderLegend, renderHints, renderPad, splitLegend } from './view'
+import { iconSvg } from './icons'
 import type { Hint } from './view'
 
 export const app = document.getElementById('app') as HTMLElement
@@ -38,6 +39,65 @@ export function setInputMode(mode: InputMode): void {
 }
 
 setInputMode(navigator.maxTouchPoints > 0 ? 'touch' : 'keys')
+
+// --- How big the keys are ---
+// Three sizes, switched by a button in the topbar and remembered: large for a finger (the pad and
+// 48 px keys), medium for a finger that wants more of the screen back, and small for a keyboard,
+// where the keys are a compact legend in one row and the pad is folded back into it. A touch
+// screen starts large, anything else small. Only the size changes; the order of the keys never does.
+export type KeySize = 'large' | 'medium' | 'small'
+const KEY_SIZES: KeySize[] = ['large', 'medium', 'small']
+const SIZE_KEY = 'magiceth.keySize'
+
+function storedSize(): KeySize | null {
+  try {
+    const v = localStorage.getItem(SIZE_KEY)
+    return KEY_SIZES.find((k) => k === v) ?? null
+  } catch {
+    return null
+  }
+}
+
+let keySize: KeySize = storedSize() ?? (navigator.maxTouchPoints > 0 ? 'large' : 'small')
+document.documentElement.dataset.size = keySize
+
+function cycleKeySize(): void {
+  keySize = KEY_SIZES[(KEY_SIZES.indexOf(keySize) + 1) % KEY_SIZES.length]
+  document.documentElement.dataset.size = keySize
+  try {
+    localStorage.setItem(SIZE_KEY, keySize)
+  } catch {
+    // Not remembered, still applied.
+  }
+  requestRender()
+}
+
+// --- Keeping the window above others ---
+// Asked of the main process, which says what the window is now; under Wayland it refuses and says
+// where the desktop offers it instead. Not remembered: a window that stays on top by surprise at
+// the next start is worse than one that has to be pinned again.
+let onTop = false
+
+async function toggleOnTop(): Promise<void> {
+  const result = await window.api.setOnTop(!onTop)
+  onTop = result.onTop
+  if (result.message) setNotice(result.message)
+  requestRender()
+}
+
+/** What a press on one of the topbar's own buttons does. They are not keys, so not in any legend. */
+export function runAction(action: string): void {
+  if (action === 'size') cycleKeySize()
+  else if (action === 'ontop') void toggleOnTop()
+}
+
+function renderTools(): string {
+  const sizeName = keySize[0].toUpperCase() + keySize.slice(1)
+  return `<span class="tools">
+    <button type="button" class="tool" data-action="ontop" aria-pressed="${onTop}" title="Keep this window above others">${iconSvg('pin')}<span>On top</span></button>
+    <button type="button" class="tool" data-action="size" title="Key size: large, medium or small">${iconSvg('size')}<span><span class="tool-long">Keys: </span>${sizeName}</span></button>
+  </span>`
+}
 
 // Whether the keystroke being handled came from a tap. A tap is turned into a synthetic keydown, so
 // the handlers cannot tell by themselves; main.ts raises this around the dispatch. The modes read it
@@ -236,6 +296,16 @@ export function saveFormFromKey(e: KeyboardEvent): void {
 }
 
 export function renderShell(view: ModeView): string {
+  if (keySize === 'small') {
+    return `
+    <div class="main">
+      ${renderTopbar(view.busy)}
+      ${renderNotice()}
+      ${view.status ?? ''}
+      <div class="scroll" data-view="${escapeHtml(view.key)}">${view.body}</div>
+    </div>
+    <footer class="hint">${hints(orderLegend(view.footer))}</footer>`
+  }
   const { pad, actions } = splitLegend(view.footer)
   return `
     <div class="main">
@@ -259,7 +329,7 @@ export function renderTopbar(busy = false): string {
           ? 'Configure'
           : ''
   const tag = where ? `<span class="mode-tag">${where}</span>` : ''
-  return `<header class="topbar"><h1>magiceth</h1>${tag}<span class="ver">v${APP_VERSION}</span>${spinner}</header>`
+  return `<header class="topbar"><h1>magiceth</h1>${tag}<span class="ver">v${APP_VERSION}</span>${spinner}${renderTools()}</header>`
 }
 
 /**

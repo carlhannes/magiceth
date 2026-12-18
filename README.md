@@ -170,7 +170,11 @@ the same place on every screen, each screen's own keys in the row at the bottom 
 and the list rows are tappable — tap a row to select it, tap it again to open it — and a pending
 confirmation has its answer as a button beside the question. A profile is the exception: a tap
 only selects it, and `Enter apply` or its number applies it. Used by touch the buttons show icons,
-with the key in a corner; the first keystroke brings the keycaps back. A tap acts when the finger
+with the key in a corner; the first keystroke brings the keycaps back. `Keys` in the top bar
+switches between three key sizes — large for a finger, medium, and small, a keyboard legend
+without the pad — and the layout follows the window, down to a narrow column beside other work.
+`On top` keeps the window above others (on GNOME under Wayland the desktop does that itself:
+Alt+Space → Always on Top). A tap acts when the finger
 lifts, on the same button, without sliding; and a tap on `M`, `U` or `Enter apply` asks first even
 on a dongle.
 

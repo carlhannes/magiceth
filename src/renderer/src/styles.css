@@ -1,4 +1,6 @@
 :root {
+  /* Scrollbars and form controls follow the palette below, dark or light. */
+  color-scheme: light dark;
   --bg: #0f1216;
   --panel: #171c22;
   --text: #e7edf3;
@@ -10,12 +12,32 @@
   /* The least height of anything a finger has to hit: legend keys, chips, rows, fields, buttons.
      48 CSS px is about 8 mm on a 10" screen at 1280×800 logical, and more at a higher scale. */
   --target: 48px;
+  /* A keycap's face, and one square of the navigation pad. */
+  --cap-h: 36px;
+  --cap-w: 38px;
+  --pad-key: 64px;
   font-family:
     system-ui,
     -apple-system,
     'Segoe UI',
     Roboto,
     sans-serif;
+}
+
+/* The three key sizes (`data-size` on the root, set in shell.ts). Large is the default above. Medium
+   is still a finger's size, a little under the usual 44–48 px guidance, for when the keys take too
+   much of the screen. Small is a keyboard's legend: the pad folds back into the key row. */
+[data-size='medium'] {
+  --target: 40px;
+  --cap-h: 30px;
+  --cap-w: 32px;
+  --pad-key: 52px;
+}
+
+[data-size='small'] {
+  --target: 32px;
+  --cap-h: 24px;
+  --cap-w: 26px;
 }
 
 @media (prefers-color-scheme: light) {
@@ -72,12 +94,112 @@ body {
   gap: 16px;
 }
 
-@media (orientation: portrait) {
+/* A window too narrow for a column beside the screen (a tablet upright, half a desktop): the pad
+   goes under the screen at the right, the key row beside it. Width decides, not orientation: a
+   tall desktop window that is wide enough keeps the pad at its side. */
+@media (max-width: 899px) {
   #app {
     grid-template-areas:
       'main main'
       'hint pad';
   }
+}
+
+/* A short, wide window (a small landscape screen with the on-screen keyboard up): the bottom band
+   goes to the content, and the key row joins the pad in a rail at the right. */
+@media (max-height: 560px) and (min-width: 900px) {
+  #app {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'main hint'
+      'main pad';
+  }
+  :root:not([data-size='small']) .hint {
+    align-self: end;
+    width: calc(3 * var(--pad-key) + 16px);
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  /* Two columns of tiles in the rail; `#app` outweighs the tile grid's own rule below. */
+  :root:not([data-size='small']) #app > .hint {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A narrow column — a window beside other work, a phone-sized width: no room beside anything, so
+   the key row sits above the pad, and the pad becomes one row of seven. Chips scroll sideways
+   rather than stacking. */
+@media (max-width: 599px) {
+  #app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'main'
+      'hint'
+      'pad';
+  }
+  :root {
+    --pad-key: 48px;
+  }
+  /* `#app` outweighs the pad's own rules further down. */
+  #app > .pad {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-areas: 'esc left up down right tab enter';
+    gap: 4px;
+  }
+  #app .pad-key .cap {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+  #app .pad-key .lbl {
+    max-width: 100%;
+    font-size: 10px;
+  }
+  .tool-long {
+    display: none;
+  }
+  /* A chip names its port by device alone: the card below spells out the rest. */
+  .chip-model {
+    display: none;
+  }
+}
+
+/* Wherever the key row is not one line under the screen, it is a grid of equal tiles (face over
+   label), filled from the left, so a wrapped row lines up instead of centring each line. */
+@media (max-width: 899px), (max-height: 560px) and (min-width: 900px) {
+  :root:not([data-size='small']) .hint {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    justify-items: center;
+    align-items: start;
+  }
+  :root:not([data-size='small']) .hint .key {
+    flex-direction: column;
+    gap: 2px;
+    padding: 0;
+  }
+  :root:not([data-size='small']) .hint .keys {
+    flex-direction: column;
+    gap: 2px;
+  }
+  :root:not([data-size='small']) .hint .lbl {
+    font-size: 11px;
+    text-align: center;
+  }
+  :root:not([data-size='small']) .hint > :not(.risky) + .risky {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* The small size has no pad: the key row takes the whole width under the screen. */
+[data-size='small'] #app {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'main'
+    'hint';
 }
 
 /* A short window — a small screen in landscape, minus the top bar, the title bar and perhaps an
@@ -105,6 +227,7 @@ body {
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
 }
@@ -201,9 +324,11 @@ body {
 .hint {
   grid-area: hint;
   align-self: center;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  /* `safe`: a row wider than the window starts at the left edge rather than spilling off both. */
+  justify-content: safe center;
   align-items: center;
   /* The row gap is what stands between two keys stacked by the wrap; it has to be wide enough that a
      finger aimed at one does not land on the other. */
@@ -241,12 +366,24 @@ body {
   color: var(--muted);
 }
 
+.lbl {
+  white-space: nowrap;
+}
+
+/* By touch an entry with several keys (1/E ethernet) is one button: the others are for typing, and
+   two identical icons read as two different things. A plain-text entry (type to search) names
+   typing, which a touch screen without a keyboard cannot do, so it is left out. */
+[data-input='touch'] .keys > .key + .key,
+[data-input='touch'] .keys.text {
+  display: none;
+}
+
 .cap {
   position: relative;
   display: inline-grid;
   place-items: center;
-  min-width: 38px;
-  height: 36px;
+  min-width: var(--cap-w);
+  height: var(--cap-h);
   padding: 0 10px;
   border-radius: 6px;
   color: var(--text);
@@ -330,7 +467,7 @@ body {
   grid-area: pad;
   align-self: end;
   display: grid;
-  grid-template-columns: repeat(3, 64px);
+  grid-template-columns: repeat(3, var(--pad-key));
   grid-template-areas:
     'esc up tab'
     'left down right'
@@ -342,16 +479,16 @@ body {
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  min-height: 64px;
+  min-height: var(--pad-key);
   padding: 0;
 }
 
 .pad-key .cap {
-  min-width: 48px;
+  min-width: calc(var(--pad-key) - 16px);
 }
 
 .pad-key .lbl {
-  max-width: 64px;
+  max-width: var(--pad-key);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -388,7 +525,62 @@ body {
 
 .pad-enter .cap {
   width: 100%;
-  max-width: 208px;
+  max-width: calc(3 * var(--pad-key) + 16px);
+}
+
+/* A short window (a small landscape screen with the on-screen keyboard up): a smaller pad. */
+@media (max-height: 560px) {
+  :root:not([data-size='small']) {
+    --pad-key: 48px;
+    --cap-h: 30px;
+  }
+}
+
+/* --- The topbar's own buttons: window settings, not keys --- */
+.tools {
+  margin-left: auto;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tool {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--target);
+  padding: 0 12px;
+  border: 1px solid var(--dim);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tool .ico {
+  width: 18px;
+  height: 18px;
+}
+
+.tool[aria-pressed='true'] {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.tool:active {
+  background: color-mix(in srgb, var(--accent) 35%, var(--dim));
+}
+
+@media (hover: hover) {
+  .tool:hover {
+    border-color: var(--accent);
+  }
 }
 
 /* The question is answered by its own button; a press on the key that asked shakes it instead. */
@@ -471,6 +663,12 @@ body {
 .status-msg {
   color: var(--muted);
   padding: 10px 0;
+}
+
+/* A panel that starts with its title needs no space above it: the panel's padding is that space. */
+.panel-card > .section-title:first-child {
+  margin-top: 0;
+  padding-top: 0;
 }
 
 .selector {
