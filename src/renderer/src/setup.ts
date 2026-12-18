@@ -57,8 +57,10 @@ export function renderSetupCard(): string {
 export function setupLegend(): Hint[] {
   const fixable = todo().filter((item) => item.canInstall)
   const legend: Hint[] = []
-  if (fixable.some((item) => item.key === 'k')) legend.push({ keys: ['k'], label: 'install tools' })
-  if (fixable.some((item) => item.key === 'a')) legend.push({ keys: ['a'], label: 'admin once' })
+  if (fixable.some((item) => item.key === 'k'))
+    legend.push({ keys: ['k'], label: 'install tools', icon: 'download' })
+  if (fixable.some((item) => item.key === 'a'))
+    legend.push({ keys: ['a'], label: 'admin once', icon: 'shield', risky: true })
   return legend
 }
 

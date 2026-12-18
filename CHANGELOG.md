@@ -19,6 +19,17 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
   free. Keys, chips, rows and form fields are at least 48 px tall, a pressed one fills so it shows
   around a fingertip, and a form carries `Enter save` and `Esc cancel` in its legend, where they stay
   in view on a short screen.
+- **A navigation pad that never moves.** The arrows, `Enter`, `Esc` and `Tab` sit in a pad of seven
+  buttons at the right edge (under the screen, at the right, when held upright), the same on every
+  screen; a key a screen does not use is dimmed in its place. Each screen's own keys stay in the row
+  at the bottom, with the ones that change the network or delete something last and set apart.
+- **Icons by touch, keycaps by keyboard.** Used by touch, every key shows an icon with its key in a
+  corner; the first keystroke brings the keycaps back. Nothing moves when it switches, and every
+  key keeps its label. Icons from Lucide (ISC).
+- **A tap has to be meant.** A press acts when the finger lifts, on the button it landed on, after
+  little movement and less than 0.8 s — sliding off, scrolling and a resting thumb do nothing. A
+  tap on `M`, `U` or `Enter apply` asks first even on a dongle (a key still acts at once), and a
+  question raised by a tap is answered by the button beside it, not by tapping the key again.
 - **The start screen sets the computer up.** Under the three modes it lists the tools the app leans
   on that are missing (`iw`, `curl`, `tcpdump` on a fresh Ubuntu) and `K` installs them with the
   system's package manager; on Linux, `A` installs, after a confirming press and one prompt, a

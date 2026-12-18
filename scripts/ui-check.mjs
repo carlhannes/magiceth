@@ -251,43 +251,65 @@ async function selectPlugin(title) {
   }
   throw new Error(`could not select "${title}"`)
 }
-/** What a finger would do. element.click() bubbles to the delegated listener in main.ts, which turns it into the key. */
+/**
+ * What a finger would do: a touch pointer landing and lifting on the middle of the element, which
+ * main.ts turns into the key when it was a deliberate press (gesture.ts). Pointer events rather
+ * than click(), so the walk goes through the path a finger takes.
+ */
+const fingerScript = (el) => {
+  const r = el.getBoundingClientRect()
+  const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }
+  const ev = (type) =>
+    new el.ownerDocument.defaultView.PointerEvent(type, {
+      ...at,
+      bubbles: true,
+      cancelable: true,
+      pointerId: 7,
+      pointerType: 'touch',
+      isPrimary: true
+    })
+  el.dispatchEvent(ev('pointerdown'))
+  el.dispatchEvent(ev('pointerup'))
+}
 async function tap(selector) {
   const hit = await evalIn(
     page,
-    (s) => {
+    (s, finger) => {
       const el = document.querySelector(s)
       if (!el) return false
-      el.click()
+      new Function('el', `(${finger})(el)`)(el)
       return true
     },
-    selector
+    selector,
+    fingerScript.toString()
   )
   if (!hit) throw new Error(`nothing to tap at ${selector}`)
   await new Promise((r) => setTimeout(r, 150))
   trace.push(`tap ${selector} → ${await view()}`)
 }
 /**
- * Answer the question a tap just raised. A second press inside the app's confirmation floor
+ * Answer the question a tap just raised, with the button beside it in the notice bar: the key that
+ * asked does not answer a tap. A second press inside the app's confirmation floor
  * (CONFIRM_FLOOR_MS in shell.ts) counts as a bounce and is dropped, so this waits it out first.
  */
-async function answer(selector) {
+async function answer() {
   await new Promise((r) => setTimeout(r, 450))
-  await tap(selector)
+  await tap('.notice [data-press]')
 }
 /** Tap the list row whose first line is this text. Selects it, or opens it when already selected. */
 async function tapRow(title) {
   const hit = await evalIn(
     page,
-    (t) => {
+    (t, finger) => {
       const li = [...document.querySelectorAll('li.profile')].find(
         (el) => el.querySelector('.pn')?.firstChild?.textContent?.trim() === t
       )
       if (!li) return false
-      li.click()
+      new Function('el', `(${finger})(el)`)(li)
       return true
     },
-    title
+    title,
+    fingerScript.toString()
   )
   if (!hit) throw new Error(`no row "${title}" to tap`)
   await new Promise((r) => setTimeout(r, 150))
@@ -419,17 +441,17 @@ async function run() {
     throw new Error(`expected apple, got "${await selectedRow()}"`)
   await tapRow('cherry')
   if ((await selectedRow()) !== 'cherry') throw new Error('tapping a plugin row did not move it')
-  await tap('footer [data-press="ArrowDown"]')
+  await tap('.pad [data-press="ArrowDown"]')
   if ((await selectedRow()) !== 'apple')
     throw new Error('the legend arrow did not move the selection')
   await tap('footer [data-press="n"]')
   await expectSelector('#pf-0')
-  await tap('footer [data-press="Escape"]')
+  await tap('.pad [data-press="Escape"]')
   await expectNoText('Your name')
   await shot('hello-by-touch')
-  await tap('footer [data-press="Escape"]')
+  await tap('.pad [data-press="Escape"]')
   await expectChooser()
-  await tap('footer [data-press="Escape"]')
+  await tap('.pad [data-press="Escape"]')
   await expectSelector('.chooser')
 
   // Ethernet: the profile panel from the legend and back. The empty screen has only the way out.
@@ -439,14 +461,14 @@ async function run() {
     await tap('footer [data-press="p"]')
     await expectSelector('.panel-card .profiles')
     await shot('profiles-by-touch')
-    await tap('footer [data-press="Escape"]')
+    await tap('.pad [data-press="Escape"]')
     await until(
       () => evalIn(page, () => !document.querySelector('.panel-card .profiles')),
       'the panel to close',
       5000
     )
   }
-  await tap('footer [data-press="Escape"]')
+  await tap('.pad [data-press="Escape"]')
   await expectSelector('.chooser')
 
   // Wi-Fi: the channel view from the legend, then back out.
@@ -454,7 +476,7 @@ async function run() {
   await until(async () => (await view()).startsWith('wlan:'), 'wlan mode', 5000)
   await tap('footer [data-press="c"]')
   await until(async () => (await view()).startsWith('wlan:channels'), 'the channel view', 5000)
-  await tap('footer [data-press="Escape"]')
+  await tap('.pad [data-press="Escape"]')
   await until(async () => (await view()).startsWith('wlan:networks'), 'the network list', 5000)
 
   // Listening, when a capture is named to play back (MAGICETH_MONITOR_REPLAY=<file.pcap>): a
@@ -469,7 +491,7 @@ async function run() {
     )
     await tap('footer [data-press="m"]')
     await expectText('Monitor mode')
-    await answer('footer [data-press="m"]')
+    await answer()
     await expectText('Listening')
     await shot('wlan-listening-start')
     await until(
@@ -494,7 +516,7 @@ async function run() {
           return false
         }
         if ((await text()).includes('74:ac:b9:00:00:01')) return true
-        await tap('footer [data-press="Escape"]')
+        await tap('.pad [data-press="Escape"]')
         await new Promise((r) => setTimeout(r, 2000))
         return false
       },
@@ -519,10 +541,10 @@ async function run() {
     // the mode, nothing says it is still listening, and no tick from main brings it back.
     await tap('footer [data-press="m"]')
     await expectText('Monitor mode')
-    await answer('footer [data-press="m"]')
+    await answer()
     await expectText('Wi-Fi off until you stop')
     const atChooser = () => evalIn(page, () => Boolean(document.querySelector('.chooser')))
-    for (let i = 0; i < 5 && !(await atChooser()); i++) await tap('footer [data-press="Escape"]')
+    for (let i = 0; i < 5 && !(await atChooser()); i++) await tap('.pad [data-press="Escape"]')
     await expectSelector('.chooser')
     await tap('.mode-card[data-press="2"]')
     await until(async () => (await view()).startsWith('wlan:'), 'wlan mode', 5000)
@@ -531,7 +553,7 @@ async function run() {
     await shot('wlan-listening-left-by-escape')
   }
 
-  await tap('footer [data-press="Escape"]')
+  await tap('.pad [data-press="Escape"]')
   await expectSelector('.chooser')
 }
 

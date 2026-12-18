@@ -16,7 +16,6 @@ import {
   consumePending,
   FORM_FOOTER,
   saveFormFromKey,
-  hints,
   renderShell,
   requestRender,
   setMode,
@@ -54,8 +53,9 @@ function portLine(): string {
       return `<span class="chip${i === selected ? ' active' : ''}" data-key="${escapeHtml(d.device)}">${escapeHtml(name)}</span>`
     })
     .join('')
-  // `data-step` tells a tap on a chip which keys walk this strip (main.ts); the others use ↑↓.
-  return `<div class="selector" data-step="ArrowLeft ArrowRight">${chips}<span class="selector-hint">${hints([{ keys: ['ArrowLeft', 'ArrowRight'], label: 'port' }])}</span></div>`
+  // `data-step` tells a tap on a chip which keys walk this strip (main.ts); the others use ↑↓. The
+  // keys themselves are the pad's ← →.
+  return `<div class="selector" data-step="ArrowLeft ArrowRight">${chips}</div>`
 }
 
 /** The plugins the chooser shows: all of them, or those matching what was typed. */
@@ -101,7 +101,7 @@ function renderChooser(): string {
       { keys: ['Enter'], label: 'open' },
       { keys: ['ArrowLeft', 'ArrowRight'], label: 'port' },
       { keys: [], label: 'type to search' },
-      ...(pluginFilter ? [{ keys: ['Backspace'], label: 'erase' }] : []),
+      ...(pluginFilter ? [{ keys: ['Backspace'], label: 'erase', icon: 'close' as const }] : []),
       { keys: ['Escape'], label: pluginFilter ? 'clear' : 'back' },
       { keys: ['Tab'], label: 'ethernet' }
     ],

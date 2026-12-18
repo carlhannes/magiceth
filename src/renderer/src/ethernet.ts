@@ -22,6 +22,7 @@ import {
   FORM_FOOTER,
   getPending,
   hints,
+  isTap,
   renderShell,
   requestRender,
   saveFormFromKey,
@@ -105,9 +106,9 @@ function currentNet() {
 }
 
 /**
- * The ports, as chips. While the profile panel is open the arrow keys move its selection, so the
- * chips only say which port the panel applies to: inert, and without the switch keys beside them —
- * a tap on one would otherwise move the profile selection while looking like a change of port.
+ * The ports, as chips; ↑↓ in the pad walk them. While the profile panel is open the arrow keys move
+ * its selection, so the chips only say which port the panel applies to: inert — a tap on one would
+ * otherwise move the profile selection while looking like a change of port.
  */
 function renderSelector(): string {
   if (adapters.length <= 1) return ''
@@ -120,8 +121,7 @@ function renderSelector(): string {
       return `<span class="chip${i === selected ? ' active' : ''}${inert}" data-key="${escapeHtml(d.device)}">${escapeHtml(name)}</span>`
     })
     .join('')
-  const step = panel ? '' : hints([{ keys: ['ArrowUp', 'ArrowDown'], label: 'switch' }])
-  return `<div class="selector">${chips}<span class="selector-hint">${step}</span></div>`
+  return `<div class="selector">${chips}</div>`
 }
 
 function renderDiagnostics(d: Adapter): string {
@@ -245,8 +245,8 @@ function renderSpeed(d: Adapter): string {
     const moved = forThis.phases.reduce((sum, p) => sum + p.bytes, 0)
     const volume = `${Math.round(moved / 1e6)} MB`
     const footer = live
-      ? `<p class="hint2">Testing ${clock(forThis.elapsedSec)} · ${volume} · ${hints([{ keys: ['t'], label: 'stops' }])}</p>`
-      : `<p class="hint2">Ran ${clock(forThis.elapsedSec)} · ${volume} moved · ${hints([{ keys: ['t'], label: 'tests again' }])}</p>`
+      ? `<p class="hint2">Testing ${clock(forThis.elapsedSec)} · ${volume} · ${hints([{ keys: ['t'], label: 'stops', icon: 'stop' }])}</p>`
+      : `<p class="hint2">Ran ${clock(forThis.elapsedSec)} · ${volume} moved · ${hints([{ keys: ['t'], label: 'tests again', icon: 'gauge' }])}</p>`
 
     inner = rows + footer
   }
@@ -316,8 +316,8 @@ function renderSurvey(d: Adapter): string {
         : ''
 
     const footer = live
-      ? `<p class="hint2">Surveying ${clock(forThis.elapsedSec)} · ${plural(forThis.frames, 'frame')} · ${hints([{ keys: ['c'], label: 'stops' }])}</p>`
-      : `<p class="hint2">Ran ${clock(forThis.elapsedSec)} · ${plural(forThis.frames, 'frame')} · ${hints([{ keys: ['c'], label: 'surveys again' }])}</p>`
+      ? `<p class="hint2">Surveying ${clock(forThis.elapsedSec)} · ${plural(forThis.frames, 'frame')} · ${hints([{ keys: ['c'], label: 'stops', icon: 'stop' }])}</p>`
+      : `<p class="hint2">Ran ${clock(forThis.elapsedSec)} · ${plural(forThis.frames, 'frame')} · ${hints([{ keys: ['c'], label: 'surveys again', icon: 'radar' }])}</p>`
 
     inner = verdict + vlans + neighbors + quiet + footer
   }
@@ -502,22 +502,24 @@ function footerHints(): Hint[] {
     return [
       { keys: ['ArrowUp', 'ArrowDown'], label: 'select' },
       { keys: ['Enter'], label: 'apply' },
-      { keys: ['n'], label: 'new' },
-      { keys: ['e'], label: 'edit' },
-      { keys: ['Backspace'], label: 'delete' },
-      { keys: ['i'], label: 'chipset' },
-      { keys: ['p', 'Escape'], label: 'close' }
+      { keys: ['n'], label: 'new', icon: 'add' },
+      { keys: ['e'], label: 'edit', icon: 'edit' },
+      { keys: ['i'], label: 'chipset', icon: 'chip' },
+      { keys: ['p', 'Escape'], label: 'close', icon: 'list' },
+      { keys: ['Backspace'], label: 'delete', icon: 'delete', risky: true },
+      { keys: ['Tab'], label: 'wi-fi' }
     ]
   }
   return [
-    { keys: ['r'], label: 'rerun' },
-    { keys: ['m'], label: 'roll MAC' },
-    { keys: ['p'], label: 'profiles' },
-    { keys: ['i'], label: 'chipset' },
-    { keys: ['s'], label: 'save' },
-    { keys: ['u'], label: 'undo' },
-    { keys: ['c'], label: surveying ? 'stop' : 'survey' },
-    { keys: ['t'], label: measuring ? 'stop' : 'speed' },
+    ...(adapters.length > 1 ? [{ keys: ['ArrowUp', 'ArrowDown'], label: 'port' }] : []),
+    { keys: ['r'], label: 'rerun', icon: 'refresh' },
+    { keys: ['c'], label: surveying ? 'stop' : 'survey', icon: surveying ? 'stop' : 'radar' },
+    { keys: ['t'], label: measuring ? 'stop' : 'speed', icon: measuring ? 'stop' : 'gauge' },
+    { keys: ['i'], label: 'chipset', icon: 'chip' },
+    { keys: ['p'], label: 'profiles', icon: 'list' },
+    { keys: ['s'], label: 'save', icon: 'save' },
+    { keys: ['m'], label: 'roll MAC', icon: 'shuffle', risky: true },
+    { keys: ['u'], label: 'undo', icon: 'undo', risky: true },
     { keys: ['Tab'], label: 'wi-fi' },
     { keys: ['Escape'], label: info ? 'close' : 'back' }
   ]
@@ -742,13 +744,20 @@ async function deleteSelectedProfile(device: string, pending: PendingAction | nu
 }
 
 /**
- * Gate for the keys that change real network configuration. A dongle acts on the first press —
- * one-handed operation at a rack is the whole point. A built-in port is the machine's own
- * connection, so the first press asks and only the very next press of the same key acts.
+ * Gate for the keys that change real network configuration. On a dongle a key acts on the first
+ * press — one-handed operation at a rack is the whole point — but a tap asks first, since a stray
+ * tap on a tablet is easier than a stray keystroke. A built-in port is the machine's own
+ * connection, so there the first press always asks and only the very next press of the same key
+ * (or the answer button beside the question) acts.
  */
 function confirmed(key: string, d: Adapter, what: string, pending: PendingAction | null): boolean {
-  if (!isBuiltIn(d)) return true
-  const where = d.kind === 'wifi' ? 'built-in Wi-Fi' : 'built-in Ethernet'
+  if (!isBuiltIn(d) && !isTap()) return true
+  const where =
+    d.kind === 'wifi'
+      ? 'built-in Wi-Fi'
+      : d.kind === 'ethernet'
+        ? 'built-in Ethernet'
+        : 'the dongle'
   return confirmStep(key, d.device, `${what} on ${where} (${d.device})?`, pending)
 }
 

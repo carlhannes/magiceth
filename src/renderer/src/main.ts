@@ -3,8 +3,8 @@
 // This file is the only one that knows all the modes exist. shell.ts holds what they share, and
 // no mode imports another, so the dependency graph stays a tree.
 //
-// It is also where a tap becomes a keypress. Legend buttons, mode cards, the answer button in the
-// notice bar and list rows are handled by two delegated listeners at the bottom, which dispatch the same
+// It is also where a press becomes a keypress. Key buttons, mode cards, the answer button in the
+// notice bar and list rows are handled by delegated pointer listeners at the bottom, which dispatch the same
 // synthetic keydown that scripts/ui-check.mjs uses — so each mode's key handler stays the only
 // input handler there is, for a finger as much as for a keyboard.
 
@@ -13,6 +13,7 @@ import {
   app,
   consumePending,
   getMode,
+  getPending,
   isEarlyAnswer,
   isRenderSuspended,
   renderChooser,
@@ -20,8 +21,12 @@ import {
   setMode,
   setNotice,
   setPending,
-  setRenderer
+  setInputMode,
+  setRenderer,
+  setTapping
 } from './shell'
+import { isDeliberatePress } from './gesture'
+import type { PressPoint } from './gesture'
 import { handleSetupKey, initSetup, renderSetupCard, setupBusy, setupLegend } from './setup'
 import type { Mode } from './shell'
 import { handleEthernetKey, initEthernet, leaveEthernet, renderEthernet } from './ethernet'
@@ -47,12 +52,11 @@ const TAB_ORDER: Mode[] = ['ethernet', 'wlan', 'configure']
  */
 let lastSelection = ''
 
-// A finger on the screen holds repaints back, so the row it came down on is still the one under it
-// when the click arrives: the WLAN lists re-sort on every push. That keeps the markup still, not the
-// data behind it, so the click handler repaints first and finds the tapped row again by its
-// `data-key`. Held only while the touched element is still on the page — a form that draws itself
-// can replace it, and its touchend then never reaches `app` to let go. The click arrives as its own
-// task after touchend, so the flush waits a moment for it.
+// A press in progress holds repaints back, so the row it came down on is still the one under it
+// when it lifts: the WLAN lists re-sort on every push. That keeps the markup still, not the data
+// behind it, so the press handler repaints first and finds the pressed row again by its
+// `data-key`. Held only while the pressed element is still on the page — a form that draws itself
+// can replace it.
 let touched: Element | null = null
 let dirty = false
 
@@ -162,7 +166,14 @@ function handleChooserKey(e: KeyboardEvent): void {
   e.preventDefault()
 }
 
+/** Keys that say nothing about how the screen is being used. */
+const MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']
+
 document.addEventListener('keydown', (e) => {
+  // A real keystroke (not a tap's synthetic one, not typing into a field — an on-screen keyboard
+  // types there too) puts the keycaps back on the buttons.
+  const inField = e.target instanceof Element && e.target.closest('input, select, textarea')
+  if (e.isTrusted && !inField && !MODIFIERS.includes(e.key)) setInputMode('keys')
   if (isEarlyAnswer(e)) {
     e.preventDefault()
     return
@@ -189,18 +200,27 @@ document.addEventListener('keydown', (e) => {
   else if (mode === 'configure') handleConfigureKey(e)
 })
 
-// --- A tap is a keypress ---
+// --- A press is a keypress ---
 
-/** What the keyboard would do. Dispatched on the document, so it takes exactly the path a key does. */
+/**
+ * What the keyboard would do. Dispatched on the document, so it takes exactly the path a key does,
+ * with `isTap()` raised for its duration so a handler can hold a tap to a confirming press.
+ */
 function press(key: string): void {
-  document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  setTapping(true)
+  try {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  } finally {
+    setTapping(false)
+  }
 }
 
 /**
- * What a finger can land on besides a legend key: list rows, and the adapter or port chips. A chip
+ * What a finger can land on besides a key button: list rows, and the adapter or port chips. A chip
  * marked `inert` only shows where you are: the arrow keys belong to something else on that screen.
  */
 const ITEM = '.profile, .chip:not(.inert)'
+const TARGET = `[data-press], ${ITEM}`
 
 /**
  * The tapped row as it is on screen now. A repaint held back while the finger was down happens
@@ -217,21 +237,37 @@ function liveItem(item: HTMLElement): HTMLElement | null {
   return [...app.querySelectorAll<HTMLElement>(kind)].find((el) => el.dataset.key === key) ?? null
 }
 
-app.addEventListener('click', (e) => {
-  const target = e.target as Element | null
-  const pressed = target?.closest<HTMLElement>('[data-press]')
-  if (pressed) {
-    press(pressed.dataset.press ?? '')
+/** Draw the eye to the question when its own key is pressed again instead of its answer. */
+function nudgeNotice(): void {
+  const notice = app.querySelector<HTMLElement>('.notice')
+  if (!notice) return
+  notice.classList.remove('nudge')
+  void notice.offsetWidth // restart the animation
+  notice.classList.add('nudge')
+}
+
+/** What a deliberate press on a key button or a row does. */
+function activate(el: HTMLElement): void {
+  const key = el.dataset.press
+  if (key !== undefined) {
+    // A question is answered by the button beside it in the notice bar, never by the key that
+    // asked: that one is still under the finger, and a double tap would answer its own question.
+    // The keyboard answers with the same key as before; this is the touch path only.
+    const pending = getPending()
+    if (pending && pending.key === key && !el.closest('.notice')) {
+      nudgeNotice()
+      return
+    }
+    press(key)
     return
   }
   // A row is reached the way the arrow keys reach it: steps from the selected row, the short way
   // round since every list wraps. That is what lets a plugin's list — whose selection the plugin
   // owns and the app cannot set — behave exactly like the app's own. The indices are taken from
-  // the markup once, before the first step repaints it. Tapping the selected row again opens it,
+  // the markup once, before the first step repaints it. Pressing the selected row again opens it,
   // as Enter does — unless its list says `data-tap="select"`, where Enter changes something real
   // and has to be its own deliberate press; a chip only selects.
-  const tapped = target?.closest<HTMLElement>(ITEM)
-  const item = tapped ? liveItem(tapped) : null
+  const item = liveItem(el)
   const list = item?.parentElement
   if (!item || !list) return
   const items = [...list.children].filter((c) => c.matches(ITEM))
@@ -246,14 +282,62 @@ app.addEventListener('click', (e) => {
     return
   }
   const behind = n - ahead
-  const key = ahead <= behind ? forth : back
-  for (let i = 0; i < Math.min(ahead, behind); i++) press(key)
+  const step = ahead <= behind ? forth : back
+  for (let i = 0; i < Math.min(ahead, behind); i++) press(step)
+}
+
+// A press is acted on when it is lifted, and only when it was meant (gesture.ts): the same target
+// under the finger at both ends, little movement, and for touch a short one. Sliding off a button,
+// scrolling a list (the browser cancels the pointer) and a resting thumb all do nothing. A second
+// finger cancels the first. The element is compared by what is under the point at lift, because a
+// touch pointer stays captured by where it landed and its events report that whatever happens.
+let down: { id: number; el: HTMLElement; at: PressPoint; touch: boolean } | null = null
+
+app.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') setInputMode('touch')
+  const el = (e.target as Element | null)?.closest<HTMLElement>(TARGET)
+  if (!e.isPrimary || e.button > 0 || !el || el.matches(':disabled')) {
+    down = null
+    return
+  }
+  touched = el
+  down = {
+    id: e.pointerId,
+    el,
+    at: { x: e.clientX, y: e.clientY, t: e.timeStamp },
+    touch: e.pointerType !== 'mouse'
+  }
 })
 
-// Keep focus where it is: a legend button left focused would fire again on the next Enter, and a
-// second tap on a row must open the row, not select its text.
+function lift(e: PointerEvent, cancelled: boolean): void {
+  const start = down
+  if (start && e.pointerId !== start.id) return
+  down = null
+  touched = null
+  if (start && !cancelled) {
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest(TARGET)
+    const up = { x: e.clientX, y: e.clientY, t: e.timeStamp }
+    if (isDeliberatePress(start.at, up, { touch: start.touch, sameTarget: under === start.el })) {
+      activate(start.el)
+    }
+  }
+  if (dirty) render()
+}
+document.addEventListener('pointerup', (e) => lift(e, false))
+document.addEventListener('pointercancel', (e) => lift(e, true))
+
+// A click with no pointer behind it (`detail` 0) is a button activated from the keyboard or by
+// assistive technology. A pointer's own click follows the press handled above and is ignored.
+app.addEventListener('click', (e) => {
+  if (e.detail !== 0) return
+  const el = (e.target as Element | null)?.closest<HTMLElement>(TARGET)
+  if (el && !el.matches(':disabled')) activate(el)
+})
+
+// Keep focus where it is: a key button left focused would fire again on the next Enter, and a
+// second press on a row must open the row, not select its text.
 app.addEventListener('mousedown', (e) => {
-  if ((e.target as Element | null)?.closest(`[data-press], ${ITEM}`)) e.preventDefault()
+  if ((e.target as Element | null)?.closest(TARGET)) e.preventDefault()
 })
 
 // A field that takes focus is brought to the middle of the scrolling area. GNOME's on-screen
@@ -263,23 +347,6 @@ app.addEventListener('focusin', (e) => {
   const field = (e.target as Element | null)?.closest('.editor input, .editor select')
   field?.scrollIntoView({ block: 'center' })
 })
-
-function release(e: TouchEvent): void {
-  if (e.touches.length > 0) return
-  touched = null
-  setTimeout(() => {
-    if (dirty) render()
-  }, 150)
-}
-app.addEventListener(
-  'touchstart',
-  (e) => {
-    touched = e.target as Element | null
-  },
-  { passive: true }
-)
-app.addEventListener('touchend', release, { passive: true })
-app.addEventListener('touchcancel', release, { passive: true })
 
 async function init(): Promise<void> {
   setRenderer(render)

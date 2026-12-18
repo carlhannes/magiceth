@@ -427,7 +427,7 @@ function renderBuckets(): string {
 function renderSavedList(): string {
   if (savedList.length === 0) {
     return `<div class="section-title">Saved recordings</div>
-      <p class="status-msg">Nothing saved yet. ${hints([{ keys: ['l'], label: 'record a walk' }])} — it is written to your Documents folder as it runs.</p>`
+      <p class="status-msg">Nothing saved yet. ${hints([{ keys: ['l'], label: 'record a walk', icon: 'record' }])} — it is written to your Documents folder as it runs.</p>`
   }
   const items = savedList
     .map(
@@ -465,8 +465,8 @@ function renderBody(): string {
   if (result && result.status !== 'ok' && networks().length === 0) {
     const fix = result.canEnableAccess
       ? `<p class="hint2">${hints([
-          { keys: ['o'], label: 'turn Location on for me (asks for admin)' },
-          { keys: ['r'], label: 'scan again' }
+          { keys: ['o'], label: 'turn Location on for me (asks for admin)', icon: 'location' },
+          { keys: ['r'], label: 'scan again', icon: 'refresh' }
         ])}</p>`
       : ''
     return `<section class="panel-card">
@@ -481,13 +481,19 @@ function renderBody(): string {
 /** The legend for the level on screen: only keys that do something there. */
 function footerHints(): Hint[] {
   const select: Hint = { keys: ['ArrowUp', 'ArrowDown'], label: 'select' }
-  const open: Hint = { keys: ['Enter'], label: 'open' }
+  // → opens as Enter does and ← steps back as Esc does, so the pad's arrows read the same way.
+  const open: Hint = { keys: ['Enter', 'ArrowRight'], label: 'open' }
   const back: Hint = { keys: ['ArrowLeft', 'Escape'], label: 'back' }
-  const scan: Hint = { keys: ['r'], label: 'scan' }
-  const record: Hint = { keys: ['l'], label: recording ? 'stop' : 'record' }
+  const scan: Hint = { keys: ['r'], label: 'scan', icon: 'refresh' }
+  const record: Hint = {
+    keys: ['l'],
+    label: recording ? 'stop' : 'record',
+    icon: recording ? 'stop' : 'record'
+  }
   const channel: Hint = {
     keys: ['c'],
-    label: level === 'channels' ? 'groups' : level === 'buckets' ? 'close' : 'channels'
+    label: level === 'channels' ? 'groups' : level === 'buckets' ? 'close' : 'channels',
+    icon: 'chart'
   }
   const next: Hint = { keys: ['Tab'], label: 'configure' }
   // Listening is a separate key because it is a different act: it disconnects. R has nothing to
@@ -495,7 +501,14 @@ function footerHints(): Hint[] {
   const live = listening()
   const listen: Hint[] =
     result?.canMonitor && !loaded
-      ? [{ keys: ['m'], label: live ? 'stop listening' : 'listen' }]
+      ? [
+          {
+            keys: ['m'],
+            label: live ? 'stop listening' : 'listen',
+            icon: live ? 'stop' : 'listen',
+            risky: !live
+          }
+        ]
       : []
   const scanKey: Hint[] = live ? [] : [scan]
   switch (level) {
@@ -503,20 +516,20 @@ function footerHints(): Hint[] {
       return [
         select,
         open,
-        { keys: ['f'], label: 'folder' },
-        { keys: ['s', 'Escape'], label: 'close' },
+        { keys: ['f'], label: 'folder', icon: 'folder' },
+        { keys: ['s', 'Escape'], label: 'close', icon: 'list' },
         next
       ]
     case 'networks': {
       const extra: Hint[] = []
       if (result?.canEnableAccess && networks().length === 0)
-        extra.push({ keys: ['o'], label: 'location' })
-      if (loaded) extra.push({ keys: ['f'], label: 'folder' })
+        extra.push({ keys: ['o'], label: 'location', icon: 'location' })
+      if (loaded) extra.push({ keys: ['f'], label: 'folder', icon: 'folder' })
       return [
         select,
         open,
         channel,
-        { keys: ['s'], label: 'saved' },
+        { keys: ['s'], label: 'saved', icon: 'list' },
         ...scanKey,
         record,
         ...listen,
@@ -526,16 +539,22 @@ function footerHints(): Hint[] {
       ]
     }
     case 'aps':
-      return [select, open, back, channel, ...scanKey, record, ...listen]
+      return [select, open, back, channel, ...scanKey, record, ...listen, next]
     case 'detail': {
       const pin: Hint[] = live
-        ? [{ keys: ['k'], label: heldOn(currentAp()) ? 'sweep again' : 'hold channel' }]
+        ? [
+            {
+              keys: ['k'],
+              label: heldOn(currentAp()) ? 'sweep again' : 'hold channel',
+              icon: 'pin'
+            }
+          ]
         : []
-      return [back, channel, ...scanKey, record, ...listen, ...pin]
+      return [back, channel, ...scanKey, record, ...listen, ...pin, next]
     }
     default:
       // channels, buckets: nothing to select or open.
-      return [back, channel, ...scanKey, record, ...listen]
+      return [back, channel, ...scanKey, record, ...listen, next]
   }
 }
 

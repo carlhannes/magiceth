@@ -43,9 +43,11 @@ Not seen on real hardware; a machine with that many ports has not been met.
 
 ## Touch: what is still open
 
-The touch layout is sized for a 10" screen held in the hand (48 px targets, a maximized window on a
-small work area), and nothing of it has met a real touch screen: every check so far drove a hidden
-window on a Mac with synthetic taps. LINUX-TEST.md section 6 is the device check. Open after that:
+The touch layout is sized for a 10" screen held in the hand (48 px targets, a fixed navigation pad,
+icons by touch, a maximized window on a small work area), and nothing of it has met a real touch
+screen: every check so far drove a hidden window on a Mac with synthetic pointer events. Whether
+the pad sits where a thumb wants it, and whether the 10 px drift and 0.8 s hold limits of a tap
+suit a real finger (`gesture.ts`), are the first things to watch. LINUX-TEST.md section 6 is the device check. Open after that:
 
 - **The on-screen keyboard does not open for a field on Electron 45.** Read from source on
   2026-12-18: Chromium 156 never sends GNOME the show request for text-input-v3, and Chromium 160
@@ -58,11 +60,10 @@ window on a Mac with synthetic taps. LINUX-TEST.md section 6 is the device check
 - **Configure's search has no field.** "type to search" reads keys on the document, so there is
   nothing to tap and no on-screen keyboard; with two plugins it barely matters.
 - **A long recording is stopped by one tap.** `Esc` and `Tab` end a Wi-Fi recording or a port
-  survey at once, and the legend sits where the hands hold a tablet. Configure already asks before
+  survey at once, and the pad sits where the hands hold a tablet. Configure already asks before
   leaving a running plugin (`LEAVE_EXPLAINER`); the same question would fit here.
-- **`M` and `U` sit among the harmless keys** in the Ethernet legend. With 48 px keys and 12 px
-  gaps a stray tap is less likely, but the order still puts them next to `R` and `P`; this belongs
-  with the dongle decision above.
+- **A risky key's divider can stand alone.** When the key row wraps, the line that sets the risky
+  keys apart can start a row of its own; CSS cannot tell a wrapped item from the first in a row.
 - **`GLYPH`/`WORD` in plugin-view.ts is roughly the inverse of `KEY_NAMES` in view.ts**, the same
   rule kept in two places.
 - **Opening the profile panel with no profiles** divides by zero in the arrow handlers (`% 0` is

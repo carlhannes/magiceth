@@ -217,5 +217,7 @@ rather than implying coverage:
   `--version` probe through `run()`, which cannot tell a missing tool from a failing one.
 - Parsing stays in exported pure functions so it can be unit-tested without touching hardware.
 - A legend entry (`Hint.keys` in the renderer) holds real `KeyboardEvent.key` values, never
-  display text: every entry is a button, and a tap dispatches exactly those keys.
+  display text: every entry is a button, and a tap dispatches exactly those keys. The navigation
+  keys among them are drawn in the fixed pad, so write a screen's arrows, `Enter`, `Esc` and `Tab`
+  into its legend rather than beside a list; `ui-check` taps those as `.pad [data-press=…]`.
 - `resources/chipsets.json` is the only chipset source of truth.

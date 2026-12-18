@@ -81,9 +81,11 @@ src/
   preload/index.ts
   renderer/
     index.html
-    src/main.ts            # entry: mounts, dispatches render + keys by mode, turns taps into keys
+    src/main.ts            # entry: mounts, dispatches render + keys by mode, turns presses into keys
+    src/gesture.ts         # pure: when a press on a button or row counts as meant
+    src/icons.ts           # the key buttons' icons (Lucide path data, ISC) by the app's own names
     src/shell.ts           # mode chooser, notice bar, pending confirmations, render hook
-    src/view.ts            # pure formatters shared by every mode (row, clock, escapeHtml…) and the key legend
+    src/view.ts            # pure formatters shared by every mode (row, clock, escapeHtml…), the key legend and pad
     src/ethernet.ts        # Ethernet mode: the port dashboard + profile editor
     src/wlan.ts            # WLAN mode: network list, AP list, AP detail, recording
     src/configure.ts       # Configure mode: the plugin chooser and the active plugin's screen
@@ -286,10 +288,19 @@ build time (`__APP_VERSION__` via Vite `define`) and shown in the topbar.
 
 **A tap is a keypress.** The legend is data — `Hint[]` on `ModeView`, each entry the real
 `KeyboardEvent.key` values it stands for and a label, drawn by `renderHints` in `view.ts` — and
-every key in it is a button carrying its key value. One delegated click listener in `main.ts` turns
-a tap on such a button, on a mode card, or on the answer button beside a pending question into the
-same synthetic `keydown` that `scripts/ui-check.mjs` dispatches, so the modes' key handlers remain
-the only input handlers there are and touch cannot drift from the keyboard. A tap on a list row or
+every key in it is a button carrying its key value. The shell splits each screen's legend
+(`splitLegend`): the navigation keys — arrows, `Enter`, `Esc`, `Tab` — go to a pad of their own
+that is the same seven buttons in the same place on every screen (right edge in landscape, under
+the screen at the right when upright), a key the screen does not use dimmed and disabled rather
+than gone; the rest go to the row at the bottom, entries marked `risky` (roll MAC, undo, delete,
+listen, admin) last and set apart. Delegated pointer listeners in `main.ts` turn a press on such a
+button, on a mode card, or on the answer button beside a pending question into the same synthetic
+`keydown` that `scripts/ui-check.mjs` dispatches, so the modes' key handlers remain the only input
+handlers there are and touch cannot drift from the keyboard. A press counts when it lifts, and only
+when it was meant (`isDeliberatePress` in `gesture.ts`): the same target under the finger at both
+ends, less than 10 px of drift, and for touch less than 0.8 s down — a slide off a button, a scroll
+(the browser cancels the pointer) and a resting thumb do nothing. A click with no pointer behind it
+is a button activated from the keyboard or by assistive technology, and counts as a press. A tap on a list row or
 an adapter chip is translated into arrow presses from the selected row, the short way round since
 every list wraps, and a tap on the selected row is `Enter` — which is what lets a plugin's list,
 whose selection the plugin owns and the app cannot set, behave exactly like the app's own. Two
@@ -299,9 +310,9 @@ the profile panel has the arrow keys) is not a target at all. A plugin's legend 
 display text (`↑↓`, `Esc`, `N`); `pluginHints` maps those back to key values and leaves the rest
 (`any`) as text.
 
-A finger on the screen holds `render()` back, so the row it came down on is still under it when the
-click arrives. That keeps the markup still but not the data: the WLAN lists re-sort on every push.
-So the app's rows carry a `data-key` (a network's name, a BSSID, a profile or plugin id), the click
+A press in progress holds `render()` back, so the row it came down on is still under it when it
+lifts. That keeps the markup still but not the data: the WLAN lists re-sort on every push.
+So the app's rows carry a `data-key` (a network's name, a BSSID, a profile or plugin id), the press
 handler repaints first and finds the tapped row again by it, and the WLAN screen keeps its own
 selection on the same network and access point across pushes (`setResult` in `wlan.ts`) rather
 than on a position. A plugin's rows have no key; one replaced while the finger was down drops the
@@ -313,10 +324,22 @@ is one column at most 1000 px wide. On a work area at most 1366 px wide (`SMALL_
 `src/main/index.ts`) the window starts maximized. Screen width is the test rather than touch
 support because Electron reports `Display.touchSupport` as `unknown` on Linux.
 
+Each key button has two faces in one cell, a keycap and an icon (`icons.ts`, path data copied from
+Lucide under its ISC licence, by the app's own names) with the key as a small badge. CSS shows one
+from `data-input` on the root (`setInputMode` in `shell.ts`): `touch` after a touch or pen press,
+`keys` after a real keystroke outside a form field (an on-screen keyboard types into fields too),
+and `touch` at start where `navigator.maxTouchPoints` says there is a touch screen. The keycap text
+always takes its room, so the switch changes no button's size and moves nothing; the label is
+always shown.
+
 Confirmations (`confirmStep` in `shell.ts`) are answered by the next press of the same key, never
 by a timer. Two presses do not count as that answer: a held key's auto-repeat, and the same key
 again within `CONFIRM_FLOOR_MS` (0.4 s), which is a bounce or a double tap. Both are dropped at the
-top of the one `keydown` listener and leave the question up.
+top of the one `keydown` listener and leave the question up. By touch only the answer button in the
+notice bar answers; a tap on the key that asked shakes the question instead, since that key is
+still under the finger. A tap is also held to more than a key: `press()` raises `isTap()` around its
+dispatch, and the keys that reconfigure a port (`M`, `U`, applying a profile) ask first on a dongle
+when tapped, where a key on a keyboard acts at once.
 
 Below the diagnostics sit two sections that fill in over time rather than on request: the speed
 test (`T`) and the port survey (`C`). Both follow the same shape — a `start`/`stop` pair plus an
@@ -564,7 +587,8 @@ acts.
 ## One shell, one scrolling region
 
 Every screen is assembled by `renderShell()` in `src/renderer/src/shell.ts` from a `ModeView`: a
-topbar, the notice, an optional pinned status line, the body, and the key legend. Only the body
+topbar, the notice, an optional pinned status line, the body, and the key legend — split into the
+screen's own key row and the navigation pad. Only the body
 scrolls. The frame is fixed because the legend is how anyone discovers what the app does, and a
 legend that scrolls away on any list longer than the window is a legend nobody reads. Because every
 entry is also executable, an entry must name a key that does something on that screen: a legend

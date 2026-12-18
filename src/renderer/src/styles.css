@@ -40,19 +40,44 @@ body {
   color: var(--text);
 }
 
-/* A fixed frame with one scrolling region inside it, so the key legend at the bottom and the
-   notice at the top are on screen whatever the content does. */
+/* A fixed frame: the screen (`.main`) with one scrolling region inside it, the screen's own key
+   row under it, and the navigation pad, in the same place on every screen. In landscape the pad
+   stands at the right edge, bottom, where a thumb holding the machine reaches it; held upright it
+   sits under the screen at the right, with the key row beside it, so the two share one band instead
+   of stacking. Whatever the content does, the notice at the top and both sets of keys stay on
+   screen. */
 #app {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'main pad'
+    'hint pad';
   height: 100vh;
   /* A maximized window on a wide screen keeps one readable column in the middle; up to this width
      it is the whole window, which is every tablet held upright. */
-  max-width: 1000px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 16px;
   gap: 16px;
   overflow: hidden;
+}
+
+.main {
+  grid-area: main;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (orientation: portrait) {
+  #app {
+    grid-template-areas:
+      'main main'
+      'hint pad';
+  }
 }
 
 /* A short window — a small screen in landscape, minus the top bar, the title bar and perhaps an
@@ -60,6 +85,9 @@ body {
 @media (max-height: 640px) {
   #app {
     padding: 8px 12px;
+    gap: 8px;
+  }
+  .main {
     gap: 8px;
   }
 }
@@ -169,8 +197,10 @@ body {
   font-size: 14px;
 }
 
-/* No margin-top: auto — the scrolling region above takes the slack and holds this at the bottom. */
+/* The screen's own keys, under it (or beside the pad, upright: see #app). */
 .hint {
+  grid-area: hint;
+  align-self: center;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -183,9 +213,11 @@ body {
   user-select: none;
 }
 
-/* --- The key legend, anywhere it appears ---
-   Every key is a button: the keycap and its label, tall enough for a finger and drawn the same on a
-   desktop. One layout for touch and keyboard; the keycap keeps the terminal look. */
+/* --- Key buttons, anywhere they appear ---
+   Every key is a button: its face and its label, tall enough for a finger and drawn the same on a
+   desktop. The face is a keycap by keyboard and an icon by touch (`data-input` on the root, set in
+   shell.ts); both faces sit in the same cell and the keycap text always takes its room, so the
+   switch changes no button's size and moves nothing. */
 .key {
   all: unset;
   display: inline-flex;
@@ -197,10 +229,11 @@ body {
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
+  user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Several keys sharing a label (↑↓ select), or a plain-text entry. The gap keeps ↑ and ↓ apart. */
+/* Several keys sharing a label (1/E ethernet), or a plain-text entry. */
 .keys {
   display: inline-flex;
   align-items: center;
@@ -208,11 +241,10 @@ body {
   color: var(--muted);
 }
 
-.key b,
-.keys b {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.cap {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
   min-width: 38px;
   height: 36px;
   padding: 0 10px;
@@ -222,16 +254,49 @@ body {
   font-weight: 700;
 }
 
+.cap > * {
+  grid-area: 1 / 1;
+}
+
+.cap .ico {
+  width: 20px;
+  height: 20px;
+}
+
+/* The key, small, in the corner of an icon face: by touch you still learn the key. */
+.cap .kb {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.cap .ico,
+.cap .kb {
+  visibility: hidden;
+}
+
+[data-input='touch'] .cap.has-icon .kc {
+  visibility: hidden;
+}
+
+[data-input='touch'] .cap.has-icon .ico,
+[data-input='touch'] .cap.has-icon .kb {
+  visibility: visible;
+}
+
 /* Hover only where there is a pointer that hovers: on a touch screen a tapped key would otherwise
    stay outlined until the next tap somewhere else. */
 @media (hover: hover) {
-  .key:hover b {
+  .key:not(:disabled):hover .cap {
     outline: 1px solid var(--accent);
   }
 }
 
 /* Pressed: filled, so it shows around a fingertip rather than under it. */
-.key:active b,
+.key:not(:disabled):active .cap,
 .profile:active,
 .selector .chip:not(.inert):active,
 .mode-card:active {
@@ -239,10 +304,105 @@ body {
 }
 
 /* The key the notice bar is asking about: amber, like the question. */
-.key.confirm b,
-.keys.confirm b {
+.key.confirm .cap,
+.keys.confirm .cap {
   background: var(--warn);
   color: #000;
+}
+
+/* What changes the network or deletes something: an amber edge on the face, and the first of them
+   set apart from the harmless keys before it (they are drawn last, view.ts). */
+.key.risky .cap,
+.keys.risky .cap {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 70%, transparent);
+}
+
+.hint > :not(.risky) + .risky {
+  margin-left: 8px;
+  padding-left: 16px;
+  border-left: 1px solid var(--dim);
+}
+
+/* --- The navigation pad ---
+   Esc ↑ Tab / ← ↓ → / Enter, always all seven. A key the screen does not use is dimmed and inert
+   but keeps its place. Its label says what the key does on this screen. */
+.pad {
+  grid-area: pad;
+  align-self: end;
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  grid-template-areas:
+    'esc up tab'
+    'left down right'
+    'enter enter enter';
+  gap: 8px;
+}
+
+.pad-key {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 0;
+}
+
+.pad-key .cap {
+  min-width: 48px;
+}
+
+.pad-key .lbl {
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  min-height: 1.2em;
+}
+
+.pad-key:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.pad-escape {
+  grid-area: esc;
+}
+.pad-arrowup {
+  grid-area: up;
+}
+.pad-tab {
+  grid-area: tab;
+}
+.pad-arrowleft {
+  grid-area: left;
+}
+.pad-arrowdown {
+  grid-area: down;
+}
+.pad-arrowright {
+  grid-area: right;
+}
+.pad-enter {
+  grid-area: enter;
+}
+
+.pad-enter .cap {
+  width: 100%;
+  max-width: 208px;
+}
+
+/* The question is answered by its own button; a press on the key that asked shakes it instead. */
+.notice.nudge {
+  animation: nudge 0.3s ease-in-out;
+}
+
+@keyframes nudge {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
 }
 
 .adapter-head .dev {

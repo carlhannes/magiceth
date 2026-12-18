@@ -165,10 +165,14 @@ npm run dev        # starts the app in development mode
 Launch the app (does **not** require admin). It opens on a chooser with three modes — press `1`/`E`
 for **Ethernet**, `2`/`W` for **Wi-Fi** or `3`/`C` for **Configure**. `Tab` cycles through them at
 any time and `Esc` steps back out. Everything is controlled from the keyboard, or by touch: every
-key in the legend at the bottom is also a button, the mode cards and the list rows are tappable —
-tap a row to select it, tap it again to open it — and a pending confirmation has its answer as a
-button beside the question. A profile is the exception: a tap only selects it, and `Enter apply`
-or its number applies it.
+key in the legend is also a button — the arrows, `Enter`, `Esc` and `Tab` in a pad that stays in
+the same place on every screen, each screen's own keys in the row at the bottom — the mode cards
+and the list rows are tappable — tap a row to select it, tap it again to open it — and a pending
+confirmation has its answer as a button beside the question. A profile is the exception: a tap
+only selects it, and `Enter apply` or its number applies it. Used by touch the buttons show icons,
+with the key in a corner; the first keystroke brings the keycaps back. A tap acts when the finger
+lifts, on the same button, without sliding; and a tap on `M`, `U` or `Enter apply` asks first even
+on a dongle.
 
 If something the app leans on is missing — `iw` or `curl` on a fresh Ubuntu, `tcpdump` where it was
 never installed — the start screen says so under the three modes, and `K` installs it with the

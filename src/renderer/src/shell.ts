@@ -4,7 +4,7 @@
 // Configure mode all import from this file; this file imports none of them, so the dependency only
 // ever points one way and main.ts is the single place that knows they all exist.
 
-import { escapeHtml, keyLabel, renderHints } from './view'
+import { escapeHtml, keyLabel, renderHints, renderPad, splitLegend } from './view'
 import type { Hint } from './view'
 
 export const app = document.getElementById('app') as HTMLElement
@@ -24,6 +24,33 @@ export function getMode(): Mode {
 
 export function setMode(next: Mode): void {
   mode = next
+}
+
+// --- How the screen is being used ---
+// By touch or by keyboard, whichever was used last. The buttons are the same size either way; CSS
+// shows an icon on each by touch and the keycap by keyboard, from `data-input` on the root, so a
+// switch repaints nothing and moves nothing. A machine with a touch screen starts in touch mode
+// until the first real keystroke.
+export type InputMode = 'touch' | 'keys'
+
+export function setInputMode(mode: InputMode): void {
+  document.documentElement.dataset.input = mode
+}
+
+setInputMode(navigator.maxTouchPoints > 0 ? 'touch' : 'keys')
+
+// Whether the keystroke being handled came from a tap. A tap is turned into a synthetic keydown, so
+// the handlers cannot tell by themselves; main.ts raises this around the dispatch. The modes read it
+// where a tap must be held to more than a key: a key on a dongle acts at once for one-handed work at
+// a rack, a tap asks first, because a stray tap on a tablet is easier than a stray keystroke.
+let tapping = false
+
+export function setTapping(value: boolean): void {
+  tapping = value
+}
+
+export function isTap(): boolean {
+  return tapping
 }
 
 // --- The notice bar ---
@@ -128,7 +155,10 @@ export function confirmStep(
 ): boolean {
   if (pending && pending.key === key && pending.device === device) return true
   pendingAction = { key, device, verb, askedAt: performance.now() }
-  notice = `${message} Press ${keyLabel(key)} again to ${verb}.`
+  // Asked by a tap, the answer is the button beside the question, so that is what it names.
+  notice = tapping
+    ? `${message} Tap ${verb} to go ahead.`
+    : `${message} Press ${keyLabel(key)} again to ${verb}.`
   requestRender()
   return false
 }
@@ -152,8 +182,10 @@ export function isEarlyAnswer(e: KeyboardEvent): boolean {
 /**
  * One screen, in the parts the shell puts in fixed places.
  *
- * Only `body` scrolls. The topbar, the notice and the status line stay at the top and the key
- * legend stays at the bottom, because a legend nobody can see is a legend nobody reads.
+ * Only `body` scrolls. The topbar, the notice and the status line stay at the top, the screen's
+ * own keys stay at the bottom, and the navigation keys (arrows, Enter, Esc, Tab) sit in a pad of
+ * their own at the side, the same on every screen: a legend nobody can see is a legend nobody reads,
+ * and a button that moves between screens is one nobody can find by feel.
  */
 export interface ModeView {
   /**
@@ -165,7 +197,10 @@ export interface ModeView {
   busy?: boolean
   status?: string
   body: string
-  /** The key legend. Data rather than markup, because every entry is also the button for its key. */
+  /**
+   * The key legend. Data rather than markup, because every entry is also the button for its key;
+   * the shell sends the navigation keys to the pad and the rest to the row at the bottom.
+   */
   footer: Hint[]
 }
 
@@ -201,12 +236,16 @@ export function saveFormFromKey(e: KeyboardEvent): void {
 }
 
 export function renderShell(view: ModeView): string {
+  const { pad, actions } = splitLegend(view.footer)
   return `
-    ${renderTopbar(view.busy)}
-    ${renderNotice()}
-    ${view.status ?? ''}
-    <div class="scroll" data-view="${escapeHtml(view.key)}">${view.body}</div>
-    <footer class="hint">${hints(view.footer)}</footer>`
+    <div class="main">
+      ${renderTopbar(view.busy)}
+      ${renderNotice()}
+      ${view.status ?? ''}
+      <div class="scroll" data-view="${escapeHtml(view.key)}">${view.body}</div>
+    </div>
+    <footer class="hint">${hints(actions)}</footer>
+    <nav class="pad" aria-label="Navigation">${renderPad(pad, pendingAction?.key)}</nav>`
 }
 
 export function renderTopbar(busy = false): string {
@@ -249,9 +288,10 @@ export function renderChooser(extra: { card: string; legend: Hint[]; busy?: bool
     key: 'chooser',
     busy: extra.busy,
     footer: [
-      { keys: ['1', 'e'], label: 'ethernet' },
-      { keys: ['2', 'w'], label: 'wi-fi' },
-      { keys: ['3', 'c'], label: 'configure' },
+      { keys: ['1', 'e'], label: 'ethernet', icon: 'ethernet' },
+      { keys: ['2', 'w'], label: 'wi-fi', icon: 'wifi' },
+      { keys: ['3', 'c'], label: 'configure', icon: 'settings' },
+      { keys: ['Tab'], label: 'ethernet' },
       ...extra.legend
     ],
     body: `

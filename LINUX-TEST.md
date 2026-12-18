@@ -167,21 +167,29 @@ asks it to sweep and reads `iw dev <wlan> scan dump`, which needs no privilege.
 ## 6. Touch
 
 Everything in the legend is a button and every row can be tapped; a tap sends the same key the
-legend shows. Check, without touching the keyboard:
+legend shows. The arrows, `Enter`, `Esc` and `Tab` are in a pad at the right edge, the same on every
+screen. Check, without touching the keyboard:
 
 - **The window.** On a screen whose work area is at most 1366 logical px wide the app starts
   maximized. Expected: maximized from the first frame and focused (a key typed at once lands in
-  it), the legend on one line in landscape, and
+  it), the key row on one line in landscape, the pad at the right edge, and
   every key, chip and row at least 48 px tall. It should be a native Wayland window: `xlsclients`
   (package `x11-utils`) must not list it; if it does, it runs through XWayland. Note the scale GNOME picked (Settings → Displays, or
   `gdctl show`) and the window's content size, for the log.
-- A tap on a legend key does what the key does; a tap on a row selects it; a second tap on a
-  selected row opens it — except a profile row, which a tap only selects (`Enter apply` or the
-  number applies it). The two-press confirmations (`M` on a built-in port, `A` on the start screen)
-  are completed by the amber button beside the question; a tap on the question's text does nothing.
+- **Icons.** After the first tap every key shows an icon with its key letter small in a corner;
+  type a key on a keyboard (if one is attached) and the keycaps come back. Nothing should move or
+  change size when it switches. Note which icons were not obvious without reading the label.
+- A tap on a key does what the key does; a tap on a row selects it; a second tap on a selected row
+  opens it — except a profile row, which a tap only selects (`Enter apply` or the number applies
+  it). The two-press confirmations are completed by the amber button beside the question; a tap on
+  the question's text does nothing, and a tap on the key that asked shakes the question. A tap on
+  `M`, `U` or `Enter apply` asks first on the dongle too.
+- **Taps that are not meant.** Put a finger on a key, slide it off and lift: nothing. Rest a thumb
+  on a key for a second and lift: nothing. Fling a list starting on a row: it scrolls and opens
+  nothing. Note in the log any tap that was meant and still did nothing — the drift (10 px) and
+  hold (0.8 s) limits in `gesture.ts` are guesses until this run.
 - **Bounce.** Tap `M` on a built-in port twice as fast as you can: expected, the question stays up
-  and nothing is rolled. How often a single tap arrives as two clicks on this screen is worth a line
-  in the log.
+  and nothing is rolled.
 - **The on-screen keyboard.** Open a form (`P`, `N` in Ethernet mode) and tap a field. Read from
   Chromium's source on 2026-12-18 and not yet seen on a device: Electron 45 (Chromium 156) never
   asks GNOME to show the keyboard for a text field under Wayland — no switch changes it — and the
@@ -193,7 +201,8 @@ legend shows. Check, without touching the keyboard:
   app centres a focused field and keeps Save and Cancel in the legend.
 - Start a recording in Wi-Fi mode and fling-scroll the list while it updates: does the scroll
   position survive the re-render? While the list re-sorts, tap a network: the one tapped opens.
-- Rotate the machine into tablet mode: the window follows and the legend stays reachable.
+- Rotate the machine into tablet mode and upright: the pad moves under the screen at the right,
+  with the key row beside it, and both stay reachable.
 
 ## 7. Monitor mode, phase 0 — by hand, before any app code
 
