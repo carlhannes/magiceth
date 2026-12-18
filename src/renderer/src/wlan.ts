@@ -130,7 +130,8 @@ function currentAp(): WifiBss | undefined {
  * groups hidden networks one per BSSID.
  */
 function netKey(n: WifiNetwork): string {
-  return n.ssid === '' ? `hidden:${n.bssids[0]?.bssid ?? ''}` : n.ssid
+  // Prefixed both ways, so a network named like a hidden one's key is still a different network.
+  return n.ssid === '' ? `hidden:${n.bssids[0]?.bssid ?? ''}` : `ssid:${n.ssid}`
 }
 
 /**

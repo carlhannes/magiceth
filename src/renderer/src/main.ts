@@ -27,7 +27,7 @@ import {
   setRenderer,
   setTapping
 } from './shell'
-import { isDeliberatePress } from './gesture'
+import { isDeliberatePress, LONGEST_TAP_MS } from './gesture'
 import type { PressPoint } from './gesture'
 import { handleSetupKey, initSetup, renderSetupCard, setupBusy, setupLegend } from './setup'
 import type { Mode } from './shell'
@@ -58,10 +58,11 @@ let lastSelection = ''
 // when it lifts: the WLAN lists re-sort on every push. That keeps the markup still, not the data
 // behind it, so the press handler repaints first and finds the pressed row again by its
 // `data-key`. Held only while the pressed element is still on the page — a form that draws itself
-// can replace it. A finger on the screen holds them back too, whatever it landed on, so a list
-// being dragged is not replaced under it: the browser cancels the press when a drag becomes a
-// scroll, but the finger is still down. Held only while what it landed on is still on the page, for
-// the same reason — and a touch whose element is gone never reports its end.
+// can replace it — and for a touch no longer than a tap can last. A finger in the scrolling area
+// holds them back too, so a list being dragged is not replaced under it: the browser cancels the
+// press when a drag becomes a scroll, but the finger is still down. Held only while what it landed
+// on is still on the page, for the same reason — and a touch whose element is gone never reports
+// its end.
 let touched: Element | null = null
 let finger: Element | null = null
 let dirty = false
@@ -246,6 +247,14 @@ function liveItem(item: HTMLElement): HTMLElement | null {
   return [...app.querySelectorAll<HTMLElement>(kind)].find((el) => el.dataset.key === key) ?? null
 }
 
+/** Whether a button for the same key still stands in the same place (the notice, or not). */
+function stillOffered(el: HTMLElement, key: string): boolean {
+  const inNotice = Boolean(el.closest('.notice'))
+  return [...app.querySelectorAll<HTMLElement>('[data-press]')].some(
+    (b) => b.dataset.press === key && Boolean(b.closest('.notice')) === inNotice
+  )
+}
+
 /** Draw the eye to the question when its own key is pressed again instead of its answer. */
 function nudgeNotice(): void {
   const notice = app.querySelector<HTMLElement>('.notice')
@@ -265,6 +274,11 @@ function activate(el: HTMLElement, touch: boolean): void {
   }
   const key = el.dataset.press
   if (key !== undefined) {
+    // A repaint held back while the finger was down happens first. If the button went with it (a
+    // question withdrawn because a dongle arrived, a key no longer offered) the press is dropped:
+    // it meant the screen it was made on.
+    if (dirty) render()
+    if (!el.isConnected && !stillOffered(el, key)) return
     // By touch a question is answered by the button beside it in the notice bar, never by the key
     // that asked: that one is still under the finger, and a double tap would answer its own
     // question. A key or a mouse click on it answers as before.
@@ -303,38 +317,45 @@ function activate(el: HTMLElement, touch: boolean): void {
 
 // A press is acted on when it is lifted, and only when it was meant (gesture.ts): the same target
 // under the finger at both ends, little movement, and for touch a short one. Sliding off a button,
-// scrolling a list (the browser cancels the pointer) and a resting thumb all do nothing. A second
-// finger cancels the first. The element is compared by what is under the point at lift, because a
-// touch pointer stays captured by where it landed and its events report that whatever happens.
+// scrolling a list (the browser cancels the pointer) and a resting thumb all do nothing. The latest
+// finger to land on a button is the press: a thumb resting on the screen while the machine is held
+// neither blocks another finger's tap nor counts itself. The element is compared by what is under
+// the point at lift, because a touch pointer stays captured by where it landed and its events
+// report that whatever happens.
 let down: { id: number; el: HTMLElement; at: PressPoint; touch: boolean } | null = null
+
+/** Let go of the repaint hold of a press, and repaint if something was held back. */
+function release(): void {
+  touched = null
+  if (dirty) render()
+}
 
 app.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch' || e.pointerType === 'pen') setInputMode('touch')
   const el = (e.target as Element | null)?.closest<HTMLElement>(TARGET)
-  if (!e.isPrimary || e.button > 0 || !el || el.matches(':disabled')) {
-    down = null
-    return
-  }
-  touched = el
-  down = {
+  if (e.button > 0 || !el || el.matches(':disabled')) return
+  const press = {
     id: e.pointerId,
     el,
     at: { x: e.clientX, y: e.clientY, t: e.timeStamp },
     touch: e.pointerType !== 'mouse'
   }
+  down = press
+  touched = el
+  // A touch held longer than a tap can no longer count, so it stops holding the screen still.
+  if (press.touch) {
+    setTimeout(() => {
+      if (down === press) release()
+    }, LONGEST_TAP_MS)
+  }
 })
 
 function lift(e: PointerEvent, cancelled: boolean): void {
   const start = down
-  if (start && e.pointerId !== start.id) return
-  // A second finger cancelled the press but the first is still down: keep repaints held for it.
-  if (!start && !e.isPrimary) return
+  if (!start || e.pointerId !== start.id) return
   down = null
   touched = null
-  // The finger is off the glass (touchend follows): let go of its hold too, so a press is counted
-  // against the screen as it is now. A cancel is the start of a scroll, with the finger still down.
-  if (!cancelled && e.pointerType === 'touch') finger = null
-  if (start && !cancelled) {
+  if (!cancelled) {
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest(TARGET)
     const up = { x: e.clientX, y: e.clientY, t: e.timeStamp }
     if (isDeliberatePress(start.at, up, { touch: start.touch, sameTarget: under === start.el })) {
@@ -342,18 +363,26 @@ function lift(e: PointerEvent, cancelled: boolean): void {
       activate(start.el, start.touch)
     }
   }
-  if (dirty) render()
+  release()
 }
+
+// A finger that lands in the scrolling area may be dragging the list, so it holds repaints back
+// until that same finger lifts. One resting elsewhere holds nothing.
+let fingerId: number | null = null
 app.addEventListener(
   'touchstart',
   (e) => {
-    finger = e.target as Element | null
+    const t = e.changedTouches[0]
+    if (finger !== null || !t || !(e.target as Element | null)?.closest('.scroll')) return
+    finger = e.target as Element
+    fingerId = t.identifier
   },
   { passive: true }
 )
 function fingerUp(e: TouchEvent): void {
-  if (e.touches.length > 0) return
+  if (![...e.changedTouches].some((t) => t.identifier === fingerId)) return
   finger = null
+  fingerId = null
   if (dirty) render()
 }
 document.addEventListener('touchend', fingerUp, { passive: true })
@@ -372,7 +401,8 @@ for (const type of ['mousedown', 'mouseup', 'click']) {
   window.addEventListener(
     type,
     (e) => {
-      if (e.timeStamp > ghostUntil) return
+      // Only the browser's own: a click the app itself makes (a form's Save) goes through.
+      if (!e.isTrusted || e.timeStamp > ghostUntil) return
       e.preventDefault()
       e.stopImmediatePropagation()
       if (type === 'click') ghostUntil = 0

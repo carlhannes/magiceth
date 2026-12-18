@@ -89,6 +89,7 @@ body {
   grid-area: main;
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -194,12 +195,17 @@ body {
   }
 }
 
-/* The small size has no pad: the key row takes the whole width under the screen. */
+/* The small size has no pad: the key row takes the whole width under the screen. A pad still in
+   the markup (a form keeps its screen until it closes) is hidden. */
 [data-size='small'] #app {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     'main'
     'hint';
+}
+
+[data-size='small'] #app > .pad {
+  display: none;
 }
 
 /* A short window — a small screen in landscape, minus the top bar, the title bar and perhaps an
@@ -214,11 +220,13 @@ body {
   }
 }
 
-/* The only part that moves. `min-height: 0` is what allows a flex child to shrink below its own
-   content; without it this grows to fit and nothing scrolls at all. */
+/* The only part that moves. A set `min-height` is what allows a flex child to shrink below its own
+   content; without it this grows to fit and nothing scrolls at all. It keeps two rows: in a window
+   too small for the frame and the keys (large keys in the smallest window, a question showing), the
+   screen as a whole scrolls instead of its parts drawing over each other. */
 .scroll {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 96px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -371,9 +379,10 @@ body {
 }
 
 /* By touch an entry with several keys (1/E ethernet) is one button: the others are for typing, and
-   two identical icons read as two different things. A plain-text entry (type to search) names
-   typing, which a touch screen without a keyboard cannot do, so it is left out. */
-[data-input='touch'] .keys > .key + .key,
+   two identical icons read as two different things. Not in the small size, where the pad's arrows
+   share entries in the key row (up and down: two keys, two directions). A plain-text entry (type to
+   search) names typing, which a touch screen without a keyboard cannot do, so it is left out. */
+[data-input='touch']:not([data-size='small']) .keys > .key + .key,
 [data-input='touch'] .keys.text {
   display: none;
 }
@@ -832,7 +841,7 @@ body {
 }
 
 .hidden {
-  display: none;
+  display: none !important;
 }
 
 .form-error {

@@ -324,7 +324,7 @@ tap rather than guess.
 
 The layout is sized for a finger on a 10" screen, and the same on a desktop: `--target` in
 `styles.css` (48 px) is the least height of every key, chip, row, field and button, and the content
-is one column at most 1000 px wide. On a work area at most 1366 px wide (`SMALL_SCREEN_WIDTH` in
+is at most 1240 px wide, pad included. On a work area at most 1366 px wide (`SMALL_SCREEN_WIDTH` in
 `src/main/index.ts`) the window starts maximized. Screen width is the test rather than touch
 support because Electron reports `Display.touchSupport` as `unknown` on Linux.
 
@@ -333,10 +333,14 @@ and kept in `localStorage` (`KeySize` in `shell.ts`, `data-size` on the root): l
 64 px pad), medium (40 px, 52 px) and small, a keyboard's legend in which the pad is folded back
 into the key row (`orderLegend`). A touch screen starts large, anything else small. The size sets
 a handful of CSS variables (`--target`, `--cap-h`, `--cap-w`, `--pad-key`); the window's shape
-chooses the arrangement by media queries alone: wide, the pad stands at the right edge; upright or
-under 900 px wide, it sits under the screen with the key row beside it; under 600 px the key row
-becomes a grid of equal tiles above the pad; under 560 px high the pad shrinks. The keys keep their
-order in every arrangement. The window cannot be made smaller than 340×420 px.
+chooses the arrangement by media queries alone: wide, the pad stands at the right edge; under
+900 px wide it sits under the screen with the key row beside it as a grid of tiles; under 600 px
+the tiles go above a pad of one row; a short wide window (an on-screen keyboard up) puts the tiles
+in a rail above the pad at the right; under 560 px high the pad shrinks. The keys keep their order
+in every arrangement. In a window too small for all of it the screen scrolls as a whole rather
+than drawing over itself; the window cannot be made smaller than 340×420 px. A form holds repaints
+back while it is open, so a size switched then changes the button's own text at once and the rest
+when the form closes.
 
 **Keep on top.** The topbar's other button asks the main process to keep the window above others
 (`setOnTop`, `BrowserWindow.setAlwaysOnTop`) and shows what the window is now. Under Wayland no

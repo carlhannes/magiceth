@@ -1,4 +1,4 @@
-/* global document, setTimeout, WebSocket, Buffer, KeyboardEvent */
+/* global document, setTimeout, WebSocket, Buffer, KeyboardEvent, localStorage */
 // Drives the built app and checks Configure mode end to end — plugin chooser, the UniFi plugin's
 // form, a user plugin, unload and reload — straight over Electron's own debugging endpoints, with
 // nothing installed: the Chrome DevTools Protocol for the page (evaluate) and the Node inspector
@@ -423,7 +423,8 @@ async function run() {
     5000
   )
   await fill('#pf-0', 'Ada')
-  await submitForm()
+  // Saved by a finger on the pad's Enter: the form's own click must survive the ghost filter.
+  await tap('.pad [data-press="Enter"]')
   await expectText('named Ada')
   await expectNoText('Your name')
   await press('n')

@@ -29,9 +29,8 @@ focus; extend the confirm keypress to dongles as well; or leave it and document 
 The confirmation is cleared by any other keypress and never by a timer, because self-clearing
 notices are their own open question further down this file.
 
-Touch did not change the gate: the legend's `M` is a one-tap MAC roll on a dongle exactly as the
-key is. A stray tap in tablet mode is as easy as a stray keystroke, which is one more reason to take
-the decision above rather than drift. Two touch-specific holes are closed: a tap on a profile row
+By touch the gate is closed: a tap on `M`, `U` or `Enter apply` asks first on a dongle too, and
+the answer is a separate button in the notice. Two touch-specific holes are closed: a tap on a profile row
 only selects it (applying takes `Enter` or the number), and a confirmation ignores auto-repeat and a
 second press within 0.4 s. A tap on the selected row of a plugin's list is still `Enter`, so the
 UniFi plugin starts an adoption session on a second tap.

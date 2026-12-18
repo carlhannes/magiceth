@@ -69,7 +69,15 @@ function cycleKeySize(): void {
   } catch {
     // Not remembered, still applied.
   }
+  // A form on screen holds repaints back (what is typed would be lost), so the button's own text is
+  // set here, and CSS hides a pad drawn before the switch to small; the rest follows when it closes.
+  const label = document.querySelector('[data-action="size"] .tool-size')
+  if (label) label.textContent = sizeName()
   requestRender()
+}
+
+function sizeName(): string {
+  return keySize[0].toUpperCase() + keySize.slice(1)
 }
 
 // --- Keeping the window above others ---
@@ -92,10 +100,9 @@ export function runAction(action: string): void {
 }
 
 function renderTools(): string {
-  const sizeName = keySize[0].toUpperCase() + keySize.slice(1)
   return `<span class="tools">
     <button type="button" class="tool" data-action="ontop" aria-pressed="${onTop}" title="Keep this window above others">${iconSvg('pin')}<span>On top</span></button>
-    <button type="button" class="tool" data-action="size" title="Key size: large, medium or small">${iconSvg('size')}<span><span class="tool-long">Keys: </span>${sizeName}</span></button>
+    <button type="button" class="tool" data-action="size" title="Key size: large, medium or small">${iconSvg('size')}<span><span class="tool-long">Keys: </span><span class="tool-size">${sizeName()}</span></span></button>
   </span>`
 }
 
@@ -289,8 +296,9 @@ export const FORM_FOOTER: Hint[] = [
 export function saveFormFromKey(e: KeyboardEvent): void {
   if (e.key !== 'Enter' || e.defaultPrevented || e.repeat) return
   // Enter on one of the form's own controls is that control's: on Cancel it cancels, on the mode
-  // list it opens the list. Only an Enter from outside the form — the legend — saves.
-  if (e.target instanceof Element && e.target.closest('.editor')) return
+  // list it opens the list. So is Enter on a focused button of the pad or the topbar. Only an Enter
+  // that is no control's own — the legend's Enter key, or one pressed with nothing focused — saves.
+  if (e.target instanceof Element && e.target.closest('.editor, button')) return
   document.getElementById('f-save')?.click()
   e.preventDefault()
 }

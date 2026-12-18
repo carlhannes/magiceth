@@ -750,7 +750,13 @@ async function deleteSelectedProfile(device: string, pending: PendingAction | nu
  * connection, so there the first press always asks and only the very next press of the same key
  * (or the answer button beside the question) acts.
  */
-function confirmed(key: string, d: Adapter, what: string, pending: PendingAction | null): boolean {
+function confirmed(
+  key: string,
+  d: Adapter,
+  what: string,
+  verb: string,
+  pending: PendingAction | null
+): boolean {
   if (!isBuiltIn(d) && !isTap()) return true
   const where =
     d.kind === 'wifi'
@@ -758,14 +764,14 @@ function confirmed(key: string, d: Adapter, what: string, pending: PendingAction
       : d.kind === 'ethernet'
         ? 'built-in Ethernet'
         : 'the dongle'
-  return confirmStep(key, d.device, `${what} on ${where} (${d.device})?`, pending)
+  return confirmStep(key, d.device, `${what} on ${where} (${d.device})?`, pending, verb)
 }
 
 function applyProfileByIndex(idx: number, key: string, pending: PendingAction | null): void {
   const p = profiles[idx]
   const d = adapters[selected]
   if (!p || !d || busy) return
-  if (!confirmed(key, d, `Apply "${p.name}"`, pending)) return
+  if (!confirmed(key, d, `Apply "${p.name}"`, 'apply', pending)) return
   void runReconfig(d.device, () => window.api.applyProfile(d.device, p.id), `Applied ${p.name}`)
 }
 
@@ -888,11 +894,11 @@ export function handleEthernetKey(e: KeyboardEvent): void {
       void toggleSpeedTest(device)
     }
   } else if (e.key === 'm' || e.key === 'M') {
-    if (confirmed('m', adapter, 'Roll the MAC', pending)) {
+    if (confirmed('m', adapter, 'Roll the MAC', 'roll', pending)) {
       void runReconfig(device, () => window.api.rollMac(device), 'MAC rolled')
     }
   } else if (e.key === 'u' || e.key === 'U') {
-    if (confirmed('u', adapter, 'Undo the last change', pending)) {
+    if (confirmed('u', adapter, 'Undo the last change', 'undo', pending)) {
       void runReconfig(device, () => window.api.undo(device), 'Undone')
     }
   } else if (e.key === 's' || e.key === 'S') {
