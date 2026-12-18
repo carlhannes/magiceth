@@ -14,6 +14,7 @@ import { validateProfileDraft } from '../../shared/profile'
 import type { ProfileDraftInput } from '../../shared/profile'
 import { clock, escapeHtml, plural, row, speedText } from './view'
 import type { Hint } from './view'
+import type { PendingAction } from './shell'
 import {
   app,
   confirmStep,
@@ -102,17 +103,23 @@ function currentNet() {
   return d && diag && diag.device === d.device ? diag.net : null
 }
 
+/**
+ * The ports, as chips. While the profile panel is open the arrow keys move its selection, so the
+ * chips only say which port the panel applies to: inert, and without the switch keys beside them —
+ * a tap on one would otherwise move the profile selection while looking like a change of port.
+ */
 function renderSelector(): string {
   if (adapters.length <= 1) return ''
+  const inert = panel ? ' inert' : ''
   const chips = adapters
     .map((d, i) => {
       // Lead with the device: it is the one thing guaranteed unique, so two adapters of the same
       // model stay tellable apart. The vendor is dropped — the card below spells it out in full.
       const name = `${d.device} · ${d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'}`
-      return `<span class="chip${i === selected ? ' active' : ''}">${escapeHtml(name)}</span>`
+      return `<span class="chip${i === selected ? ' active' : ''}${inert}" data-key="${escapeHtml(d.device)}">${escapeHtml(name)}</span>`
     })
     .join('')
-  const step = hints([{ keys: ['ArrowUp', 'ArrowDown'], label: 'switch' }])
+  const step = panel ? '' : hints([{ keys: ['ArrowUp', 'ArrowDown'], label: 'switch' }])
   return `<div class="selector">${chips}<span class="selector-hint">${step}</span></div>`
 }
 
@@ -354,7 +361,7 @@ function renderPanel(): string {
     .map((p, i) => {
       const detail =
         p.mode === 'dhcp' ? 'DHCP' : `static ${p.ip ?? ''}${p.cidr != null ? `/${p.cidr}` : ''}`
-      return `<li class="profile${i === profileSel ? ' sel' : ''}">
+      return `<li class="profile${i === profileSel ? ' sel' : ''}" data-key="${escapeHtml(p.id)}">
         <span class="pi">${i + 1}</span>
         <span class="pn">${escapeHtml(p.name)}</span>
         <span class="pd">${escapeHtml(detail)}</span>
@@ -363,7 +370,7 @@ function renderPanel(): string {
     .join('')
   return `<section class="panel-card">
     <div class="section-title">Profiles — apply to the adapter</div>
-    <ul class="profiles">${items}</ul>
+    <ul class="profiles" data-tap="select">${items}</ul>
   </section>`
 }
 
@@ -704,13 +711,16 @@ async function saveCurrent(device: string): Promise<void> {
   }
 }
 
-async function deleteSelectedProfile(): Promise<void> {
+/** Asks first: a deleted profile is gone, and Undo only covers what was applied to a port. */
+async function deleteSelectedProfile(device: string, pending: PendingAction | null): Promise<void> {
   const p = profiles[profileSel]
   if (!p || p.id === 'dhcp') {
     setNotice('That profile cannot be deleted.')
     requestRender()
     return
   }
+  const question = `Delete the profile "${p.name}"? It cannot be undone.`
+  if (!confirmStep('Backspace', device, question, pending, 'delete')) return
   try {
     profiles = await window.api.deleteProfile(p.id)
     profileSel = Math.min(profileSel, profiles.length - 1)
@@ -726,22 +736,13 @@ async function deleteSelectedProfile(): Promise<void> {
  * one-handed operation at a rack is the whole point. A built-in port is the machine's own
  * connection, so the first press asks and only the very next press of the same key acts.
  */
-function confirmed(
-  key: string,
-  d: Adapter,
-  what: string,
-  pending: { key: string; device: string } | null
-): boolean {
+function confirmed(key: string, d: Adapter, what: string, pending: PendingAction | null): boolean {
   if (!isBuiltIn(d)) return true
   const where = d.kind === 'wifi' ? 'built-in Wi-Fi' : 'built-in Ethernet'
   return confirmStep(key, d.device, `${what} on ${where} (${d.device})?`, pending)
 }
 
-function applyProfileByIndex(
-  idx: number,
-  key: string,
-  pending: { key: string; device: string } | null
-): void {
+function applyProfileByIndex(idx: number, key: string, pending: PendingAction | null): void {
   const p = profiles[idx]
   const d = adapters[selected]
   if (!p || !d || busy) return
@@ -816,7 +817,7 @@ export function handleEthernetKey(e: KeyboardEvent): void {
     } else if (e.key === 'Enter') {
       applyProfileByIndex(profileSel, e.key, pending)
     } else if (e.key === 'Backspace' || e.key === 'Delete') {
-      void deleteSelectedProfile()
+      void deleteSelectedProfile(device, pending)
     } else if (e.key === 'n' || e.key === 'N') {
       openEditor()
       e.preventDefault()

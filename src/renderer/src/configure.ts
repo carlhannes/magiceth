@@ -75,7 +75,7 @@ function pluginRows(list: PluginManifest[]): string {
       const where = m.origin === 'user' ? ` · ${m.dir}` : ''
       const by = m.author ? ` · by ${m.author}` : ''
       const pill = m.origin === 'built-in' ? '<span class="pill">built in</span>' : ''
-      return `<li class="profile${i === pluginSel ? ' sel' : ''}${m.problem ? ' muted' : ''}">
+      return `<li class="profile${i === pluginSel ? ' sel' : ''}${m.problem ? ' muted' : ''}" data-key="${escapeHtml(m.id)}">
         <span class="pi">${i + 1}</span>
         <span class="pn">${escapeHtml(m.title)}${pill}<br><span class="sub-line">${escapeHtml(sub + where + by)}</span></span>
         <span class="pd">${escapeHtml(m.version)}</span>

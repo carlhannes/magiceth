@@ -44,7 +44,18 @@ export function setNotice(value: string | null): void {
 export interface PendingAction {
   key: string
   device: string
+  /** What the second press does, for the answer button in the notice bar. */
+  verb: string
+  /** When the question was asked (`performance.now()`), so a bounce cannot answer it. */
+  askedAt: number
 }
+
+/**
+ * The least time between a question and the press that answers it. A finger bouncing on a touch
+ * screen, or a double tap meant as one, lands well inside it; a person who has read the question
+ * does not.
+ */
+export const CONFIRM_FLOOR_MS = 400
 
 let pendingAction: PendingAction | null = null
 
@@ -109,10 +120,26 @@ export function confirmStep(
   verb = 'start'
 ): boolean {
   if (pending && pending.key === key && pending.device === device) return true
-  pendingAction = { key, device }
+  pendingAction = { key, device, verb, askedAt: performance.now() }
   notice = `${message} Press ${keyLabel(key)} again to ${verb}.`
   requestRender()
   return false
+}
+
+/**
+ * Whether this keystroke must be dropped because a question is waiting and it cannot be the
+ * answer: a held key's auto-repeat is never a second press, and the same key again inside
+ * `CONFIRM_FLOOR_MS` is a bounce or a double tap. Dropped rather than handled, so the question
+ * stays up for the press that means it. Nothing is dropped while no question is pending, so a held
+ * arrow still scrolls a list.
+ */
+export function isEarlyAnswer(e: KeyboardEvent): boolean {
+  const p = pendingAction
+  if (!p) return false
+  if (e.repeat) return true
+  const same =
+    p.key.toLowerCase() === e.key.toLowerCase() || (p.key === 'Backspace' && e.key === 'Delete')
+  return same && performance.now() - p.askedAt < CONFIRM_FLOOR_MS
 }
 
 /**
@@ -172,11 +199,19 @@ export function renderTopbar(busy = false): string {
   return `<header class="topbar"><h1>magiceth</h1>${tag}<span class="ver">v${APP_VERSION}</span>${spinner}</header>`
 }
 
-/** A question in the notice bar is tappable: the tap is the confirming second press it asks for. */
+/**
+ * A question in the notice bar carries its answer as a button next to it, the same amber key the
+ * legend marks. Only the button answers: the bar itself is where people read, and a tap there to
+ * look closer or to wave it away must not be a yes.
+ */
 export function renderNotice(): string {
   if (!notice) return ''
-  const press = pendingAction ? ` confirm" data-press="${escapeHtml(pendingAction.key)}` : ''
-  return `<div class="notice${press}">${escapeHtml(notice)}</div>`
+  if (!pendingAction) return `<div class="notice">${escapeHtml(notice)}</div>`
+  const answer = renderHints(
+    [{ keys: [pendingAction.key], label: pendingAction.verb }],
+    pendingAction.key
+  )
+  return `<div class="notice confirm"><span>${escapeHtml(notice)}</span> ${answer}</div>`
 }
 
 /**

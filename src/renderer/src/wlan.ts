@@ -125,6 +125,43 @@ function currentAp(): WifiBss | undefined {
   return currentNetwork()?.bssids[apSel]
 }
 
+/**
+ * Which network a row is: its name, or for a hidden one its access point, since wifi-model.ts
+ * groups hidden networks one per BSSID.
+ */
+function netKey(n: WifiNetwork): string {
+  return n.ssid === '' ? `hidden:${n.bssids[0]?.bssid ?? ''}` : n.ssid
+}
+
+/**
+ * Take a new live result and keep the selection on the same network and access point. The lists
+ * re-sort on every push, so a selection held as a position would slide onto whatever moved into
+ * it, and the next Enter or tap would open that instead. When the network or access point open on
+ * screen is no longer heard, the screen steps back to the list rather than show another one's
+ * figures under the same heading.
+ */
+function setResult(next: WifiScanResult): void {
+  const net = loaded ? undefined : currentNetwork()
+  const ap = currentAp()
+  result = next
+  if (!net) return
+  const i = networks().findIndex((n) => netKey(n) === netKey(net))
+  if (i < 0) {
+    if (level === 'aps' || level === 'detail') {
+      level = 'networks'
+      setNotice(`${ssidText(net.ssid)} is no longer heard.`)
+    }
+    return
+  }
+  netSel = i
+  const j = networks()[i].bssids.findIndex((b) => b.bssid === ap?.bssid)
+  if (j >= 0) apSel = j
+  else if (level === 'detail') {
+    level = 'aps'
+    setNotice(`${ap?.bssid ?? 'That access point'} is no longer heard.`)
+  }
+}
+
 /** -60 dBm and better is a good link; below -75 is where throughput starts falling apart. */
 function rssiClass(rssi: number): string {
   if (rssi >= -60) return 'ok'
@@ -215,7 +252,7 @@ function renderNetworkList(): string {
   const items = list
     .map((n, i) => {
       const detail = `${n.bssids.length} AP${n.bssids.length === 1 ? '' : 's'} · ${bandsText(n.bands)}`
-      return `<li class="profile${i === netSel ? ' sel' : ''}">
+      return `<li class="profile${i === netSel ? ' sel' : ''}" data-key="${escapeHtml(netKey(n))}">
         <span class="pi">${meter(n.bestRssi)}</span>
         <span class="pn">${escapeHtml(ssidText(n.ssid))}<br><span class="sub-line">${escapeHtml(detail)}</span></span>
         <span class="pd ${rssiClass(n.bestRssi)}">${n.bestRssi} dBm</span>
@@ -231,7 +268,7 @@ function renderApList(): string {
   const items = net.bssids
     .map((b, i) => {
       const detail = `ch ${b.channel} · ${b.band} GHz${b.widthMhz ? ` · ${b.widthMhz} MHz` : ''}${b.phy ? ` · ${b.phy}` : ''}`
-      return `<li class="profile${i === apSel ? ' sel' : ''}">
+      return `<li class="profile${i === apSel ? ' sel' : ''}" data-key="${escapeHtml(b.bssid)}">
         <span class="pi">${meter(b.rssi)}</span>
         <span class="pn">${escapeHtml(b.bssid)}<br><span class="sub-line">${escapeHtml(detail)}</span></span>
         <span class="pd ${rssiClass(b.rssi)}">${b.rssi} dBm</span>
@@ -394,7 +431,7 @@ function renderSavedList(): string {
   }
   const items = savedList
     .map(
-      (r, i) => `<li class="profile${i === savedSel ? ' sel' : ''}">
+      (r, i) => `<li class="profile${i === savedSel ? ' sel' : ''}" data-key="${escapeHtml(r.id)}">
         <span class="pi">${i + 1}</span>
         <span class="pn">${escapeHtml(r.startedAt)}<br><span class="sub-line">${escapeHtml(
           `${plural(r.networks, 'network')}, ${plural(r.accessPoints, 'AP')}`
@@ -517,10 +554,12 @@ function clampSelection(): void {
 export function renderWlan(): string {
   clampSelection()
   const status = statusLine()
+  const net = currentNetwork()
+  const openNet = net ? netKey(net) : ''
   return renderShell({
     // Which list you are on, and which row you opened — so moving the selection keeps your place
     // while descending into something else starts at the top.
-    key: `wlan:${level}:${level === 'detail' ? `${netSel}:${apSel}` : level === 'aps' ? netSel : ''}`,
+    key: `wlan:${level}:${level === 'detail' ? `${openNet}:${currentAp()?.bssid ?? ''}` : level === 'aps' ? openNet : ''}`,
     busy: scanning || recording || listening(),
     // Live while recording: elapsed time, scans, and the file being written. Worth keeping on
     // screen while scrolling a long list.
@@ -554,9 +593,10 @@ async function scan(mode: 'once' | 'record'): Promise<void> {
   }
   requestRender()
   try {
-    result = await window.api.startWifiScan(dev, mode)
+    const next = await window.api.startWifiScan(dev, mode)
+    setResult(next)
     // A refused start (no helper, no permission) comes back already stopped.
-    recording = result.running
+    recording = next.running
   } catch (err) {
     console.error('wifi scan failed', err)
     recording = false
@@ -577,7 +617,7 @@ async function startListening(): Promise<void> {
   try {
     const next = await window.api.startMonitor(dev)
     if (next.status === 'ok') {
-      result = next
+      setResult(next)
       recording = next.running
     } else {
       setNotice(next.message ?? 'Could not start listening.')
@@ -595,7 +635,7 @@ async function stopListening(): Promise<void> {
   setNotice(RECONNECT_NOTE)
   try {
     const final = await window.api.stopMonitor()
-    if (final) result = final
+    if (final) setResult(final)
   } catch (err) {
     console.error('stopping listening failed', err)
   }
@@ -615,7 +655,7 @@ async function togglePin(): Promise<void> {
   const release = heldOn(ap)
   try {
     const next = await window.api.pinMonitor(release ? null : ap.bssid)
-    if (next) result = next
+    if (next) setResult(next)
     // Said once main has answered: a channel the card cannot be held on comes back unpinned.
     if (release) setNotice(null)
     else if (heldOn(ap)) {
@@ -653,7 +693,7 @@ async function stopRecording(): Promise<void> {
   requestRender()
   try {
     const final = await window.api.stopWifiScan()
-    if (final) result = final
+    if (final) setResult(final)
   } catch (err) {
     console.error('stopping the recording failed', err)
   }
@@ -802,7 +842,7 @@ export function leaveWlan(): void {
     void window.api
       .stopMonitor()
       .then((final) => {
-        if (final) result = final
+        if (final) setResult(final)
         requestRender()
       })
       .catch(() => undefined)
@@ -812,7 +852,7 @@ export function leaveWlan(): void {
   void window.api
     .stopWifiScan()
     .then((final) => {
-      if (final) result = final
+      if (final) setResult(final)
       requestRender()
     })
     .catch(() => undefined)
@@ -827,7 +867,7 @@ export function initWlan(): void {
   window.api.onWifiUpdate((update) => {
     if (update.device && update.device !== device) return
     const wasListening = listening()
-    result = update
+    setResult(update)
     recording = update.running
     // A session that ended on its own (refused prompt, a cap, an error) says why, once.
     if (wasListening && update.monitor && !update.monitor.running) {

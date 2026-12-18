@@ -267,6 +267,14 @@ async function tap(selector) {
   await new Promise((r) => setTimeout(r, 150))
   trace.push(`tap ${selector} → ${await view()}`)
 }
+/**
+ * Answer the question a tap just raised. A second press inside the app's confirmation floor
+ * (CONFIRM_FLOOR_MS in shell.ts) counts as a bounce and is dropped, so this waits it out first.
+ */
+async function answer(selector) {
+  await new Promise((r) => setTimeout(r, 450))
+  await tap(selector)
+}
 /** Tap the list row whose first line is this text. Selects it, or opens it when already selected. */
 async function tapRow(title) {
   const hit = await evalIn(
@@ -461,7 +469,7 @@ async function run() {
     )
     await tap('footer [data-press="m"]')
     await expectText('Monitor mode')
-    await tap('footer [data-press="m"]')
+    await answer('footer [data-press="m"]')
     await expectText('Listening')
     await shot('wlan-listening-start')
     await until(
@@ -511,7 +519,7 @@ async function run() {
     // the mode, nothing says it is still listening, and no tick from main brings it back.
     await tap('footer [data-press="m"]')
     await expectText('Monitor mode')
-    await tap('footer [data-press="m"]')
+    await answer('footer [data-press="m"]')
     await expectText('Wi-Fi off until you stop')
     const atChooser = () => evalIn(page, () => Boolean(document.querySelector('.chooser')))
     for (let i = 0; i < 5 && !(await atChooser()); i++) await tap('footer [data-press="Escape"]')

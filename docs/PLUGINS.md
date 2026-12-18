@@ -124,8 +124,10 @@ What a failure does:
   On a touch screen each entry is also a button: `↑↓`, `←→`, `Enter`, `Esc`, `Tab`, `Backspace`,
   `Space` and a single letter or digit reach `onKey` as the key they name (a letter arrives
   lower-case, as an unshifted press does); anything else (`any`, `1-9`) is shown as text. A tap on
-  a `list` row reaches the plugin as arrow presses towards that row, and a tap on the selected row
-  as `Enter`.
+  a `list` row reaches the plugin as arrow presses towards that row, the short way round, and a tap
+  on the selected row as `Enter`. The short way round assumes the list wraps from the last row to
+  the first, as the app's own lists do: in a list that stops at its ends, a tap on a row that is
+  nearer the other way round stops at the end instead.
 
 ### Blocks
 

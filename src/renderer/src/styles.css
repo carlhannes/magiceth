@@ -640,13 +640,12 @@ body {
 }
 
 /* --- Touch ---
-   Rows, chips, mode cards and a pending question are tap targets: a tap on one becomes the key that
+   Rows, chips and mode cards are tap targets: a tap on one becomes the key that
    does the same thing (main.ts). No text selection on them, so a double tap opens instead of
    highlighting, and no double-tap zoom delay. */
 .profile,
 .selector .chip,
-.mode-card,
-.notice.confirm {
+.mode-card {
   cursor: pointer;
   touch-action: manipulation;
   user-select: none;
@@ -673,4 +672,9 @@ body {
 .setup-line b {
   color: var(--text);
   font-weight: 600;
+}
+
+/* A chip that only says which port a sub-view applies to: the arrow keys belong to the sub-view. */
+.selector .chip.inert {
+  cursor: default;
 }

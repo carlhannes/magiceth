@@ -166,8 +166,9 @@ Launch the app (does **not** require admin). It opens on a chooser with three mo
 for **Ethernet**, `2`/`W` for **Wi-Fi** or `3`/`C` for **Configure**. `Tab` cycles through them at
 any time and `Esc` steps back out. Everything is controlled from the keyboard, or by touch: every
 key in the legend at the bottom is also a button, the mode cards and the list rows are tappable —
-tap a row to select it, tap it again to open it — and a pending confirmation is answered by tapping
-the question itself.
+tap a row to select it, tap it again to open it — and a pending confirmation has its answer as a
+button beside the question. A profile is the exception: a tap only selects it, and `Enter apply`
+or its number applies it.
 
 If something the app leans on is missing — `iw` or `curl` on a fresh Ubuntu, `tcpdump` where it was
 never installed — the start screen says so under the three modes, and `K` installs it with the

@@ -287,16 +287,30 @@ build time (`__APP_VERSION__` via Vite `define`) and shown in the topbar.
 **A tap is a keypress.** The legend is data — `Hint[]` on `ModeView`, each entry the real
 `KeyboardEvent.key` values it stands for and a label, drawn by `renderHints` in `view.ts` — and
 every key in it is a button carrying its key value. One delegated click listener in `main.ts` turns
-a tap on such a button, on a mode card, or on the pending question in the notice bar into the same
-synthetic `keydown` that `scripts/ui-check.mjs` dispatches, so the modes' key handlers remain the
-only input handlers there are and touch cannot drift from the keyboard. A tap on a list row or an
-adapter chip is translated into arrow presses from the selected row, the short way round since
+a tap on such a button, on a mode card, or on the answer button beside a pending question into the
+same synthetic `keydown` that `scripts/ui-check.mjs` dispatches, so the modes' key handlers remain
+the only input handlers there are and touch cannot drift from the keyboard. A tap on a list row or
+an adapter chip is translated into arrow presses from the selected row, the short way round since
 every list wraps, and a tap on the selected row is `Enter` — which is what lets a plugin's list,
-whose selection the plugin owns and the app cannot set, behave exactly like the app's own. A
-plugin's legend names its keys as display text (`↑↓`, `Esc`, `N`); `pluginHints` maps those back to
-key values and leaves the rest (`any`) as text. While a finger is down, `render()` is deferred: the
-WLAN lists re-sort on every push, and a repaint between the touch and the click it becomes would put
-another row under the finger.
+whose selection the plugin owns and the app cannot set, behave exactly like the app's own. Two
+exceptions are marked in the markup: a list with `data-tap="select"` (the profile panel, where
+`Enter` reconfigures the port) is never opened by a tap, and a chip marked `inert` (the ports while
+the profile panel has the arrow keys) is not a target at all. A plugin's legend names its keys as
+display text (`↑↓`, `Esc`, `N`); `pluginHints` maps those back to key values and leaves the rest
+(`any`) as text.
+
+A finger on the screen holds `render()` back, so the row it came down on is still under it when the
+click arrives. That keeps the markup still but not the data: the WLAN lists re-sort on every push.
+So the app's rows carry a `data-key` (a network's name, a BSSID, a profile or plugin id), the click
+handler repaints first and finds the tapped row again by it, and the WLAN screen keeps its own
+selection on the same network and access point across pushes (`setResult` in `wlan.ts`) rather
+than on a position. A plugin's rows have no key; one replaced while the finger was down drops the
+tap rather than guess.
+
+Confirmations (`confirmStep` in `shell.ts`) are answered by the next press of the same key, never
+by a timer. Two presses do not count as that answer: a held key's auto-repeat, and the same key
+again within `CONFIRM_FLOOR_MS` (0.4 s), which is a bounce or a double tap. Both are dropped at the
+top of the one `keydown` listener and leave the question up.
 
 Below the diagnostics sit two sections that fill in over time rather than on request: the speed
 test (`T`) and the port survey (`C`). Both follow the same shape — a `start`/`stop` pair plus an

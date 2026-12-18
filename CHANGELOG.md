@@ -12,8 +12,9 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
 ### Added
 
 - **Touch.** Every key in the legend is now a button, the mode cards and list rows are tappable
-  (tap to select, tap again to open), the adapter and port chips too, and a pending confirmation
-  is answered by tapping the question in the notice bar. A tap is turned into the same keypress the
+  (tap to select, tap again to open — except a profile, which a tap only selects, since applying it
+  reconfigures the port), the adapter and port chips too, and a pending confirmation has its answer
+  as a button beside the question. A tap is turned into the same keypress the
   keyboard would send, so nothing else changed: one layout, the same keys, and plugins get it for
   free. On Linux the app now runs as a native Wayland client with the text-input protocol on, so
   GNOME's on-screen keyboard can appear for a form field.
@@ -52,9 +53,16 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
   they were inert; the saved-recordings list said `Tab` went to Ethernet when it went to Configure.
   Each now says what it does, and does what it says.
 - **Enter saves the profile editor**, as it already did a plugin's form.
+- **The Wi-Fi selection stays on its network when the list re-sorts.** It was a position, so a push
+  that moved another network into it moved the highlight with it, and the next `Enter` opened that
+  one. An open network or access point that is no longer heard now steps back to the list.
 
 ### Changed
 
+- **Deleting a profile asks first.** `Backspace` names the profile and waits for a second press; a
+  deleted profile cannot be brought back.
+- **A confirmation cannot be answered by accident.** A held key's auto-repeat no longer counts as
+  the second press, nor does the same key again within 0.4 s.
 - **The window fits the screen.** Its height is capped at the display's work area, so on an 11.6"
   laptop the legend is not pushed below the bottom edge.
 - **Whether a tool is installed is a PATH lookup**, not a `--version` run; it also looks in the sbin
