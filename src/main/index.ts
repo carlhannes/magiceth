@@ -48,12 +48,20 @@ function interfaceSignature(): string {
     .join(';')
 }
 
+/**
+ * A work area at most this wide (in logical px) is a small screen: a 10–13" laptop or a tablet,
+ * where the narrow window wastes the screen and every finger target in it is smaller than it has to
+ * be. There the window starts maximized; on a larger screen it opens narrow beside other work.
+ */
+const SMALL_SCREEN_WIDTH = 1440
+
 function createWindow(): BrowserWindow {
+  const workArea = screen.getPrimaryDisplay().workAreaSize
   const win = new BrowserWindow({
     width: 480,
     // Tall enough for a port's whole readout, but never taller than the screen: on an 11.6" laptop
     // the work area is under 800 px and a window that overruns it hides the key legend.
-    height: Math.min(820, screen.getPrimaryDisplay().workAreaSize.height),
+    height: Math.min(820, workArea.height),
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -64,7 +72,11 @@ function createWindow(): BrowserWindow {
     }
   })
 
-  win.on('ready-to-show', () => win.show())
+  win.on('ready-to-show', () => {
+    // maximize() shows the window as well, maximized from its first frame.
+    if (workArea.width <= SMALL_SCREEN_WIDTH) win.maximize()
+    else win.show()
+  })
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -127,15 +139,6 @@ function startHotplugPolling(): void {
   setInterval(() => {
     pollOnce().catch((e) => console.error('hotplug poll failed:', e))
   }, POLL_MS)
-}
-
-// On Linux, run as a native Wayland client where there is a Wayland session (X11 otherwise), and
-// speak the text-input protocol: that is what makes GNOME's on-screen keyboard appear when a form
-// field takes focus on a touch screen. Must be set before the app is ready.
-if (process.platform === 'linux') {
-  app.commandLine.appendSwitch('ozone-platform-hint', 'auto')
-  app.commandLine.appendSwitch('enable-wayland-ime')
-  app.commandLine.appendSwitch('wayland-text-input-version', '3')
 }
 
 app.whenReady().then(() => {

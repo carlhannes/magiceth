@@ -170,11 +170,25 @@ export function hints(list: Hint[]): string {
   return renderHints(list, pendingAction?.key)
 }
 
-/** A form's legend: Save and Cancel are buttons on the form itself; Esc is the one key it hands back. */
+/**
+ * A form's legend. Save and Cancel are also buttons at the foot of the form, but on a short screen
+ * those sit below the edge — under an on-screen keyboard, too — so the legend, always in view,
+ * carries both. `Enter` outside a field reaches the form's key handler, which presses its Save.
+ */
 export const FORM_FOOTER: Hint[] = [
-  { keys: [], label: 'Save or Cancel below' },
-  { keys: ['Escape'], label: 'cancels' }
+  { keys: ['Enter'], label: 'save' },
+  { keys: ['Escape'], label: 'cancel' }
 ]
+
+/**
+ * Save the form on screen from a key that did not come from one of its fields (a field saves on
+ * Enter itself and marks the event handled). Both forms draw their Save as `#f-save`.
+ */
+export function saveFormFromKey(e: KeyboardEvent): void {
+  if (e.key !== 'Enter' || e.defaultPrevented) return
+  document.getElementById('f-save')?.click()
+  e.preventDefault()
+}
 
 export function renderShell(view: ModeView): string {
   return `

@@ -307,6 +307,12 @@ selection on the same network and access point across pushes (`setResult` in `wl
 than on a position. A plugin's rows have no key; one replaced while the finger was down drops the
 tap rather than guess.
 
+The layout is sized for a finger on a 10" screen, and the same on a desktop: `--target` in
+`styles.css` (48 px) is the least height of every key, chip, row, field and button, and the content
+is one column at most 1000 px wide. On a work area at most 1440 px wide (`SMALL_SCREEN_WIDTH` in
+`src/main/index.ts`) the window starts maximized. Screen width is the test rather than touch
+support because Electron reports `Display.touchSupport` as `unknown` on Linux.
+
 Confirmations (`confirmStep` in `shell.ts`) are answered by the next press of the same key, never
 by a timer. Two presses do not count as that answer: a held key's auto-repeat, and the same key
 again within `CONFIRM_FLOOR_MS` (0.4 s), which is a bounce or a double tap. Both are dropped at the

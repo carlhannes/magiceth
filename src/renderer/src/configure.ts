@@ -15,6 +15,7 @@ import {
   confirmStep,
   consumePending,
   FORM_FOOTER,
+  saveFormFromKey,
   hints,
   renderShell,
   requestRender,
@@ -303,7 +304,7 @@ export function handleConfigureKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
       cancelForm()
       e.preventDefault()
-    }
+    } else saveFormFromKey(e)
     return
   }
   const pending = consumePending()

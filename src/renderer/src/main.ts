@@ -254,6 +254,14 @@ app.addEventListener('mousedown', (e) => {
   if ((e.target as Element | null)?.closest(`[data-press], ${ITEM}`)) e.preventDefault()
 })
 
+// A field that takes focus is brought to the middle of the scrolling area. GNOME's on-screen
+// keyboard lies over the bottom of the screen rather than shrinking the window, so a field low in
+// a form would otherwise be typed into blind.
+app.addEventListener('focusin', (e) => {
+  const field = (e.target as Element | null)?.closest('.editor input, .editor select')
+  field?.scrollIntoView({ block: 'center' })
+})
+
 function release(e: TouchEvent): void {
   if (e.touches.length > 0) return
   touched = null

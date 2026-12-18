@@ -16,8 +16,9 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
   reconfigures the port), the adapter and port chips too, and a pending confirmation has its answer
   as a button beside the question. A tap is turned into the same keypress the
   keyboard would send, so nothing else changed: one layout, the same keys, and plugins get it for
-  free. On Linux the app now runs as a native Wayland client with the text-input protocol on, so
-  GNOME's on-screen keyboard can appear for a form field.
+  free. Keys, chips, rows and form fields are at least 48 px tall, a pressed one fills so it shows
+  around a fingertip, and a form carries `Enter save` and `Esc cancel` in its legend, where they stay
+  in view on a short screen.
 - **The start screen sets the computer up.** Under the three modes it lists the tools the app leans
   on that are missing (`iw`, `curl`, `tcpdump` on a fresh Ubuntu) and `K` installs them with the
   system's package manager; on Linux, `A` installs, after a confirming press and one prompt, a
@@ -64,7 +65,9 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
 - **A confirmation cannot be answered by accident.** A held key's auto-repeat no longer counts as
   the second press, nor does the same key again within 0.4 s.
 - **The window fits the screen.** Its height is capped at the display's work area, so on an 11.6"
-  laptop the legend is not pushed below the bottom edge.
+  laptop the legend is not pushed below the bottom edge, and on a small screen (a work area at most
+  1440 px wide: a 10–13" laptop or a tablet) it starts maximized, with the content in one column
+  at most 1000 px wide.
 - **Whether a tool is installed is a PATH lookup**, not a `--version` run; it also looks in the sbin
   directories Debian keeps off a user's PATH, where `iw` lives.
 

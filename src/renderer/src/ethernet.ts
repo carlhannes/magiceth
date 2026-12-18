@@ -24,6 +24,7 @@ import {
   hints,
   renderShell,
   requestRender,
+  saveFormFromKey,
   setMode,
   setNotice,
   setPending,
@@ -779,12 +780,13 @@ export function leaveEthernet(): void {
 
 /** Every keystroke while the Ethernet dashboard is the mode on screen. */
 export function handleEthernetKey(e: KeyboardEvent): void {
-  // In edit mode all keystrokes go to the form's fields; only Esc is handled here.
+  // In edit mode all keystrokes go to the form's fields; only Esc, and Enter from the legend, are
+  // handled here.
   if (editorOpen) {
     if (e.key === 'Escape') {
       closeEditor()
       e.preventDefault()
-    }
+    } else saveFormFromKey(e)
     return
   }
   if (adapters.length === 0) {

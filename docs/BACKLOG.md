@@ -41,6 +41,33 @@ each arrow re-runs the diagnostics, so on a machine with four or more ports two 
 be in flight at once and the last to _finish_ wins — the same race a held `↓` key has always had.
 Not seen on real hardware; a machine with that many ports has not been met.
 
+## Touch: what is still open
+
+The touch layout is sized for a 10" screen held in the hand (48 px targets, a maximized window on a
+small work area), and nothing of it has met a real touch screen: every check so far drove a hidden
+window on a Mac with synthetic taps. LINUX-TEST.md section 6 is the device check. Open after that:
+
+- **The on-screen keyboard does not open for a field on Electron 45.** Read from source on
+  2026-12-18: Chromium 156 never sends GNOME the show request for text-input-v3, and Chromium 160
+  (Electron 46, in beta then) does. Until then a form on a tablet with no keyboard needs GNOME's
+  Screen Keyboard accessibility setting or a swipe up from the bottom edge. Needs a decision:
+  move to Electron 46 once stable, or draw a keypad of our own for the address fields.
+- **Nothing says an action is running.** During a MAC roll (about 2.5 s) only the topbar spinner
+  moves and the legend looks live; a tap on it is dropped without a word. A notice naming the
+  action, and a dimmed legend while `busy`, would say so.
+- **Configure's search has no field.** "type to search" reads keys on the document, so there is
+  nothing to tap and no on-screen keyboard; with two plugins it barely matters.
+- **A long recording is stopped by one tap.** `Esc` and `Tab` end a Wi-Fi recording or a port
+  survey at once, and the legend sits where the hands hold a tablet. Configure already asks before
+  leaving a running plugin (`LEAVE_EXPLAINER`); the same question would fit here.
+- **`M` and `U` sit among the harmless keys** in the Ethernet legend. With 48 px keys and 12 px
+  gaps a stray tap is less likely, but the order still puts them next to `R` and `P`; this belongs
+  with the dongle decision above.
+- **`GLYPH`/`WORD` in plugin-view.ts is roughly the inverse of `KEY_NAMES` in view.ts**, the same
+  rule kept in two places.
+- **Opening the profile panel with no profiles** divides by zero in the arrow handlers (`% 0` is
+  `NaN`); harmless while DHCP is always the first profile.
+
 ## Configure mode: verified on macOS, open elsewhere
 
 On 2026-10-28 a factory-default USW-Flex-Mini was adopted end to end through the plugin on macOS

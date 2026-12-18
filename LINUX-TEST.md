@@ -169,16 +169,28 @@ asks it to sweep and reads `iw dev <wlan> scan dump`, which needs no privilege.
 Everything in the legend is a button and every row can be tapped; a tap sends the same key the
 legend shows. Check, without touching the keyboard:
 
+- **The window.** On a screen whose work area is at most 1440 logical px wide the app starts
+  maximized. Expected: maximized from the first frame, the legend on one line in landscape, and
+  every key, chip and row at least 48 px tall. Note the scale GNOME picked (Settings → Displays, or
+  `gdctl show`) and the window's content size, for the log.
 - A tap on a legend key does what the key does; a tap on a row selects it; a second tap on a
-  selected row opens it; the two-press confirmations (`M` on this port, `A` on the start screen)
-  can be completed by tapping the yellow question itself.
-- **The on-screen keyboard.** Open a form (`P`, `N` in Ethernet mode) and tap a field. Expected: the
-  GNOME keyboard slides up and the window is not covered. This is the one touch claim the plan
-  could not prove without the machine. If nothing opens, two comparisons tell the story apart:
-  `ELECTRON_OZONE_PLATFORM_HINT=x11 magiceth` from a terminal, and GNOME → Settings →
-  Accessibility → Screen Keyboard turned on by hand.
+  selected row opens it — except a profile row, which a tap only selects (`Enter apply` or the
+  number applies it). The two-press confirmations (`M` on a built-in port, `A` on the start screen)
+  are completed by the amber button beside the question; a tap on the question's text does nothing.
+- **Bounce.** Tap `M` on a built-in port twice as fast as you can: expected, the question stays up
+  and nothing is rolled. How often a single tap arrives as two clicks on this screen is worth a line
+  in the log.
+- **The on-screen keyboard.** Open a form (`P`, `N` in Ethernet mode) and tap a field. Read from
+  Chromium's source on 2026-12-18 and not yet seen on a device: Electron 45 (Chromium 156) never
+  asks GNOME to show the keyboard for a text field under Wayland — no switch changes it — and the
+  request arrives with Chromium 160 (Electron 46). GNOME also shows it automatically only in touch
+  mode: a tablet-mode switch in tablet mode, or no touchpad or mouse at all. So expect nothing on a
+  tap, and record what does work: GNOME → Settings → Accessibility → Screen Keyboard on, then a tap
+  in a field, and a swipe up from the bottom edge. When it is up it lies over the bottom of the
+  screen (about a third in landscape) and GNOME slides the window up if the field is under it; the
+  app centres a focused field and keeps Save and Cancel in the legend.
 - Start a recording in Wi-Fi mode and fling-scroll the list while it updates: does the scroll
-  position survive the re-render? A jump back to the top is a known risk with a known fix.
+  position survive the re-render? While the list re-sorts, tap a network: the one tapped opens.
 - Rotate the machine into tablet mode: the window follows and the legend stays reachable.
 
 ## 7. Monitor mode, phase 0 — by hand, before any app code
