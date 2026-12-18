@@ -336,9 +336,9 @@ Confirmations (`confirmStep` in `shell.ts`) are answered by the next press of th
 by a timer. Two presses do not count as that answer: a held key's auto-repeat, and the same key
 again within `CONFIRM_FLOOR_MS` (0.4 s), which is a bounce or a double tap. Both are dropped at the
 top of the one `keydown` listener and leave the question up. By touch only the answer button in the
-notice bar answers; a tap on the key that asked shakes the question instead, since that key is
-still under the finger. A tap is also held to more than a key: `press()` raises `isTap()` around its
-dispatch, and the keys that reconfigure a port (`M`, `U`, applying a profile) ask first on a dongle
+notice bar answers, and a tap that comes inside the floor shakes the question; a tap on the key that asked shakes the question instead, since that key is
+still under the finger. A tap — by touch or pen; a mouse click is as deliberate as a key and acts like one — is also held
+to more than a key: `press()` raises `isTap()` around its dispatch, and the keys that reconfigure a port (`M`, `U`, applying a profile) ask first on a dongle
 when tapped, where a key on a keyboard acts at once.
 
 Below the diagnostics sit two sections that fill in over time rather than on request: the speed

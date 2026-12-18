@@ -121,7 +121,11 @@ function statusLine(s: PluginScreen): string {
 }
 
 function renderActive(s: PluginScreen): string {
-  const keys: Hint[] = [...pluginHints(s.view.keys), { keys: ['Escape'], label: 'leave' }]
+  const keys: Hint[] = [
+    ...pluginHints(s.view.keys),
+    { keys: ['Escape'], label: 'leave' },
+    { keys: ['Tab'], label: 'ethernet' }
+  ]
   return renderShell({
     key: `configure:${s.pluginId}`,
     busy: s.view.busy,

@@ -120,7 +120,7 @@ What a failure does:
 - `running` — something is going on that leaving would stop. The shell then asks for a second press
   of `Esc` or `Tab` before leaving.
 - `blocks` — drawn in order, top to bottom. The area scrolls.
-- `keys` — the legend at the bottom: `{ key, label }` pairs. `Esc leave` is appended by the shell.
+- `keys` — the legend at the bottom: `{ key, label }` pairs. `Esc leave` and `Tab ethernet` are appended by the shell.
   On a touch screen each entry is also a button (the arrows and `Enter` in the app's navigation
   pad, which every screen shares, the rest in the row at the bottom): `↑↓`, `←→`, `Enter`, `Esc`, `Tab`, `Backspace`,
   `Space` and a single letter or digit reach `onKey` as the key they name (a letter arrives
@@ -495,7 +495,7 @@ export interface PluginView {
   running?: boolean
   /** Drawn in order, top to bottom. */
   blocks: Block[]
-  /** The key legend at the bottom. Esc is added by the shell. */
+  /** The key legend at the bottom. Esc and Tab are added by the shell. */
   keys: KeyHint[]
 }
 

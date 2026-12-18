@@ -188,6 +188,8 @@ screen. Check, without touching the keyboard:
   on a key for a second and lift: nothing. Fling a list starting on a row: it scrolls and opens
   nothing. Note in the log any tap that was meant and still did nothing — the drift (10 px) and
   hold (0.8 s) limits in `gesture.ts` are guesses until this run.
+- **A tap that opens a form.** Tap `P`, then `N`: the editor opens and nothing in it is pressed —
+  the browser's own click after the tap must not land on Save or Cancel under the finger.
 - **Bounce.** Tap `M` on a built-in port twice as fast as you can: expected, the question stays up
   and nothing is rolled.
 - **The on-screen keyboard.** Open a form (`P`, `N` in Ethernet mode) and tap a field. Read from

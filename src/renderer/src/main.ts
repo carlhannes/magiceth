@@ -15,6 +15,7 @@ import {
   getMode,
   getPending,
   isEarlyAnswer,
+  isTap,
   isRenderSuspended,
   renderChooser,
   requestRender,
@@ -175,6 +176,8 @@ document.addEventListener('keydown', (e) => {
   const inField = e.target instanceof Element && e.target.closest('input, select, textarea')
   if (e.isTrusted && !inField && !MODIFIERS.includes(e.key)) setInputMode('keys')
   if (isEarlyAnswer(e)) {
+    // A tap that comes too soon is told so; a held key's repeats are just dropped.
+    if (isTap()) nudgeNotice()
     e.preventDefault()
     return
   }
@@ -203,11 +206,12 @@ document.addEventListener('keydown', (e) => {
 // --- A press is a keypress ---
 
 /**
- * What the keyboard would do. Dispatched on the document, so it takes exactly the path a key does,
- * with `isTap()` raised for its duration so a handler can hold a tap to a confirming press.
+ * What the keyboard would do. Dispatched on the document, so it takes exactly the path a key does.
+ * A press by touch or pen raises `isTap()` for its duration, so a handler can hold it to a
+ * confirming press; a mouse is as deliberate as a key and acts like one.
  */
-function press(key: string): void {
-  setTapping(true)
+function press(key: string, touch = false): void {
+  setTapping(touch)
   try {
     document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
   } finally {
@@ -246,19 +250,19 @@ function nudgeNotice(): void {
   notice.classList.add('nudge')
 }
 
-/** What a deliberate press on a key button or a row does. */
-function activate(el: HTMLElement): void {
+/** What a deliberate press on a key button or a row does; `touch` for a finger or a pen. */
+function activate(el: HTMLElement, touch: boolean): void {
   const key = el.dataset.press
   if (key !== undefined) {
-    // A question is answered by the button beside it in the notice bar, never by the key that
-    // asked: that one is still under the finger, and a double tap would answer its own question.
-    // The keyboard answers with the same key as before; this is the touch path only.
+    // By touch a question is answered by the button beside it in the notice bar, never by the key
+    // that asked: that one is still under the finger, and a double tap would answer its own
+    // question. A key or a mouse click on it answers as before.
     const pending = getPending()
-    if (pending && pending.key === key && !el.closest('.notice')) {
+    if (touch && pending && pending.key === key && !el.closest('.notice')) {
       nudgeNotice()
       return
     }
-    press(key)
+    press(key, touch)
     return
   }
   // A row is reached the way the arrow keys reach it: steps from the selected row, the short way
@@ -278,12 +282,12 @@ function activate(el: HTMLElement): void {
   const n = items.length
   const ahead = (wanted - current + n) % n
   if (ahead === 0) {
-    if (item.matches('.profile') && list.dataset.tap !== 'select') press('Enter')
+    if (item.matches('.profile') && list.dataset.tap !== 'select') press('Enter', touch)
     return
   }
   const behind = n - ahead
   const step = ahead <= behind ? forth : back
-  for (let i = 0; i < Math.min(ahead, behind); i++) press(step)
+  for (let i = 0; i < Math.min(ahead, behind); i++) press(step, touch)
 }
 
 // A press is acted on when it is lifted, and only when it was meant (gesture.ts): the same target
@@ -312,13 +316,15 @@ app.addEventListener('pointerdown', (e) => {
 function lift(e: PointerEvent, cancelled: boolean): void {
   const start = down
   if (start && e.pointerId !== start.id) return
+  // A second finger cancelled the press but the first is still down: keep repaints held for it.
+  if (!start && !e.isPrimary) return
   down = null
   touched = null
   if (start && !cancelled) {
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest(TARGET)
     const up = { x: e.clientX, y: e.clientY, t: e.timeStamp }
     if (isDeliberatePress(start.at, up, { touch: start.touch, sameTarget: under === start.el })) {
-      activate(start.el)
+      activate(start.el, start.touch)
     }
   }
   if (dirty) render()
@@ -331,7 +337,7 @@ document.addEventListener('pointercancel', (e) => lift(e, true))
 app.addEventListener('click', (e) => {
   if (e.detail !== 0) return
   const el = (e.target as Element | null)?.closest<HTMLElement>(TARGET)
-  if (el && !el.matches(':disabled')) activate(el)
+  if (el && !el.matches(':disabled')) activate(el, false)
 })
 
 // Keep focus where it is: a key button left focused would fire again on the next Enter, and a

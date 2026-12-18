@@ -126,7 +126,7 @@ export interface PluginView {
   running?: boolean
   /** Drawn in order, top to bottom. */
   blocks: Block[]
-  /** The key legend at the bottom. Esc is added by the shell. */
+  /** The key legend at the bottom. Esc and Tab are added by the shell. */
   keys: KeyHint[]
 }
 
