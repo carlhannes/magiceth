@@ -65,6 +65,7 @@ let lastSelection = ''
 // its end.
 let touched: Element | null = null
 let finger: Element | null = null
+let fingerId: number | null = null
 let dirty = false
 
 function render(): void {
@@ -355,6 +356,12 @@ function lift(e: PointerEvent, cancelled: boolean): void {
   if (!start || e.pointerId !== start.id) return
   down = null
   touched = null
+  // The finger that pressed a row in the list is off the glass (touchend follows): let go of its
+  // hold too, so the press is counted against the list as it is now.
+  if (!cancelled && start.touch && finger && start.el.contains(finger)) {
+    finger = null
+    fingerId = null
+  }
   if (!cancelled) {
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest(TARGET)
     const up = { x: e.clientX, y: e.clientY, t: e.timeStamp }
@@ -368,7 +375,6 @@ function lift(e: PointerEvent, cancelled: boolean): void {
 
 // A finger that lands in the scrolling area may be dragging the list, so it holds repaints back
 // until that same finger lifts. One resting elsewhere holds nothing.
-let fingerId: number | null = null
 app.addEventListener(
   'touchstart',
   (e) => {
