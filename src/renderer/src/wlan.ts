@@ -8,6 +8,7 @@ import type {
   Adapter,
   ChannelBucket,
   ChannelLoad,
+  MonitorStatus,
   RecordingSummary,
   SavedRecording,
   WifiBss,
@@ -17,9 +18,11 @@ import type {
   WifiTrack
 } from '../../shared/types'
 import { clock, escapeHtml, plural, row, rowWithSub } from './view'
+import type { Hint } from './view'
 import {
   confirmStep,
   consumePending,
+  hints,
   renderShell,
   requestRender,
   setMode,
@@ -48,6 +51,25 @@ const ENABLE_ACCESS_EXPLAINER =
 /** What pressing L is about to do. Shown as the confirmation, not as standing hint text. */
 const RECORD_EXPLAINER =
   'Recording — keeps scanning and tracks every access point over time, so signal, clients and channel load get a min/max/average. Walk around, then press L again to stop.'
+
+/**
+ * What pressing M is about to do. Shown as the confirmation, and honest about the cost: Wi-Fi goes
+ * off. confirmStep adds "Press M again to start."
+ */
+const MONITOR_EXPLAINER =
+  "Monitor mode — listens to every Wi-Fi frame on every channel to show how busy the air really is and which access points are there, including hidden ones. Nothing is sent, and the contents of other people's traffic are never read. This computer's Wi-Fi is disconnected for the duration and reconnected when you stop (allow about ten seconds). Asks for admin."
+
+const RECONNECT_NOTE =
+  'Stopped listening. Wi-Fi is being reconnected — give it about ten seconds, then R scans again.'
+
+/** Deauthentications heard from one access point before it reads as a warning, and as bad. */
+const DEAUTH_WARN = 3
+const DEAUTH_BAD = 10
+
+/** True while a listening session is running on this screen's live result. */
+function listening(): boolean {
+  return !loaded && result?.monitor?.running === true
+}
 
 function networks(): WifiNetwork[] {
   return loaded ? loaded.networks : (result?.networks ?? [])
@@ -103,6 +125,44 @@ function currentAp(): WifiBss | undefined {
   return currentNetwork()?.bssids[apSel]
 }
 
+/**
+ * Which network a row is: its name, or for a hidden one its access point, since wifi-model.ts
+ * groups hidden networks one per BSSID.
+ */
+function netKey(n: WifiNetwork): string {
+  // Prefixed both ways, so a network named like a hidden one's key is still a different network.
+  return n.ssid === '' ? `hidden:${n.bssids[0]?.bssid ?? ''}` : `ssid:${n.ssid}`
+}
+
+/**
+ * Take a new live result and keep the selection on the same network and access point. The lists
+ * re-sort on every push, so a selection held as a position would slide onto whatever moved into
+ * it, and the next Enter or tap would open that instead. When the network or access point open on
+ * screen is no longer heard, the screen steps back to the list rather than show another one's
+ * figures under the same heading.
+ */
+function setResult(next: WifiScanResult): void {
+  const net = loaded ? undefined : currentNetwork()
+  const ap = currentAp()
+  result = next
+  if (!net) return
+  const i = networks().findIndex((n) => netKey(n) === netKey(net))
+  if (i < 0) {
+    if (level === 'aps' || level === 'detail') {
+      level = 'networks'
+      setNotice(`${ssidText(net.ssid)} is no longer heard.`)
+    }
+    return
+  }
+  netSel = i
+  const j = networks()[i].bssids.findIndex((b) => b.bssid === ap?.bssid)
+  if (j >= 0) apSel = j
+  else if (level === 'detail') {
+    level = 'aps'
+    setNotice(`${ap?.bssid ?? 'That access point'} is no longer heard.`)
+  }
+}
+
 /** -60 dBm and better is a good link; below -75 is where throughput starts falling apart. */
 function rssiClass(rssi: number): string {
   if (rssi >= -60) return 'ok'
@@ -139,7 +199,26 @@ function trackFor(bssid: string): WifiTrack | undefined {
   return tracks().find((t) => t.bssid === bssid)
 }
 
+const megabytes = (bytes: number): string =>
+  bytes < 1024 * 1024 ? '<1 MB' : `${Math.round(bytes / 1024 / 1024)} MB`
+
+/** `Listening · 38 channels · 4 312 frames · 38 MB · Wi-Fi off until you stop`, plus what is notable. */
+function listeningLine(m: MonitorStatus): string {
+  if (m.pcapBytes === 0) return 'Starting to listen — approve the admin prompt if one appears…'
+  const parts = [
+    'Listening',
+    plural(m.channelsVisited, 'channel'),
+    `${m.frames.toLocaleString('en')} ${m.frames === 1 ? 'frame' : 'frames'}`,
+    megabytes(m.pcapBytes)
+  ]
+  if (m.channelsFailed > 0) parts.push(`${m.channelsFailed} could not be tuned`)
+  if (m.pinned) parts.push(`held on ch ${m.pinned.channel}`)
+  parts.push('Wi-Fi off until you stop')
+  return parts.join(' · ')
+}
+
 function statusLine(): string {
+  if (listening() && result?.monitor) return listeningLine(result.monitor)
   if (loaded) {
     const s = loaded.summary
     return `Saved ${s.startedAt} · ${clock(s.durationSec)} · ${plural(s.networks, 'network')}, ${plural(s.accessPoints, 'access point')}`
@@ -166,12 +245,15 @@ function statusLine(): string {
 function renderNetworkList(): string {
   const list = networks()
   if (list.length === 0) {
+    if (listening()) {
+      return `<p class="status-msg">Listening — the first sweep of the channels takes about fifteen seconds.</p>`
+    }
     return `<p class="status-msg">${scanning ? 'Scanning the air…' : 'No networks heard yet — press R.'}</p>`
   }
   const items = list
     .map((n, i) => {
       const detail = `${n.bssids.length} AP${n.bssids.length === 1 ? '' : 's'} · ${bandsText(n.bands)}`
-      return `<li class="profile${i === netSel ? ' sel' : ''}">
+      return `<li class="profile${i === netSel ? ' sel' : ''}" data-key="${escapeHtml(netKey(n))}">
         <span class="pi">${meter(n.bestRssi)}</span>
         <span class="pn">${escapeHtml(ssidText(n.ssid))}<br><span class="sub-line">${escapeHtml(detail)}</span></span>
         <span class="pd ${rssiClass(n.bestRssi)}">${n.bestRssi} dBm</span>
@@ -187,7 +269,7 @@ function renderApList(): string {
   const items = net.bssids
     .map((b, i) => {
       const detail = `ch ${b.channel} · ${b.band} GHz${b.widthMhz ? ` · ${b.widthMhz} MHz` : ''}${b.phy ? ` · ${b.phy}` : ''}`
-      return `<li class="profile${i === apSel ? ' sel' : ''}">
+      return `<li class="profile${i === apSel ? ' sel' : ''}" data-key="${escapeHtml(b.bssid)}">
         <span class="pi">${meter(b.rssi)}</span>
         <span class="pn">${escapeHtml(b.bssid)}<br><span class="sub-line">${escapeHtml(detail)}</span></span>
         <span class="pd ${rssiClass(b.rssi)}">${b.rssi} dBm</span>
@@ -247,15 +329,30 @@ function renderApDetail(): string {
         : row('Clients', 'not advertised', 'warn')
     }
     ${b.countryCode ? row('Country', b.countryCode) : ''}
-    ${track && sightings > 1 ? row('Seen', `${plural(sightings, 'time')} over ${clock(track.lastSeenSec - track.firstSeenSec)}`) : ''}
-    <p class="hint2"><b>←</b>/<b>Esc</b> back</p>`
+    ${b.airFramesPerSec != null ? row('Air', `≈ ${b.airFramesPerSec} frames/s · ${b.airRetryPct ?? 0}% retries`, (b.airRetryPct ?? 0) > 30 ? 'bad' : (b.airRetryPct ?? 0) > 15 ? 'warn' : '') : ''}
+    ${b.deauths != null ? row('Deauths heard', String(b.deauths), b.deauths >= DEAUTH_BAD ? 'bad' : b.deauths >= DEAUTH_WARN ? 'warn' : '') : ''}
+    ${track && sightings > 1 ? row('Seen', `${plural(sightings, 'time')} over ${clock(track.lastSeenSec - track.firstSeenSec)}`) : ''}`
+}
+
+/** What listening measured on a channel, kept apart from the load its access points advertise. */
+function airText(c: ChannelLoad): string | undefined {
+  if (c.visited === undefined) return undefined
+  if (c.visited === 0) return 'the card could not tune to it'
+  return `heard ≈ ${c.framesPerSec ?? 0} frames/s · ${c.retryPct ?? 0}% retries`
+}
+
+function airClass(c: ChannelLoad): string {
+  if (c.visited === 0) return 'warn'
+  if ((c.retryPct ?? 0) > 30) return 'bad'
+  if ((c.retryPct ?? 0) > 15) return 'warn'
+  return ''
 }
 
 /** Which channels are crowded, and whether the crowd is near enough to matter. */
 function renderChannels(): string {
   const list = channels()
   if (list.length === 0) return `<p class="status-msg">Nothing heard yet — press R.</p>`
-  const busiest = Math.max(...list.map((c) => c.accessPoints))
+  const busiest = Math.max(1, ...list.map((c) => c.accessPoints))
   let band = ''
   const out: string[] = []
   for (const c of list) {
@@ -266,19 +363,25 @@ function renderChannels(): string {
     // Capped at five so the busiest row still fits on one line in a 480px window.
     const bars = '▋'.repeat(Math.max(1, Math.round((c.accessPoints / busiest) * 5)))
     const detail = [
-      clientsText(c.clients, c.clientsFromAps, c.accessPoints),
+      c.accessPoints > 0 ? clientsText(c.clients, c.clientsFromAps, c.accessPoints) : undefined,
       c.maxUtilizationPct != null ? `load ${c.maxUtilizationPct}%` : undefined,
+      airText(c),
       // Only worth saying when something beyond this channel's own access points reaches it.
       c.overlappingAps > c.accessPoints ? `${c.overlappingAps} overlapping` : undefined
     ]
       .filter(Boolean)
       .join(' · ')
+    // A channel nobody advertises on has no bars and no strongest signal; the air line carries it.
+    const value =
+      c.accessPoints > 0 && c.bestRssi !== undefined
+        ? `${bars} ${plural(c.accessPoints, 'AP')} · ${c.bestRssi} dBm`
+        : 'no AP heard'
     out.push(
       rowWithSub(
         `Ch ${c.channel}`,
-        `${bars} ${plural(c.accessPoints, 'AP')} · ${c.bestRssi} dBm`,
+        value,
         detail,
-        loadClass(c.maxUtilizationPct)
+        c.maxUtilizationPct !== undefined ? loadClass(c.maxUtilizationPct) : airClass(c)
       )
     )
   }
@@ -325,11 +428,11 @@ function renderBuckets(): string {
 function renderSavedList(): string {
   if (savedList.length === 0) {
     return `<div class="section-title">Saved recordings</div>
-      <p class="status-msg">Nothing saved yet. Press <b>L</b> to record a walk — it is written to your Documents folder as it runs.</p>`
+      <p class="status-msg">Nothing saved yet. ${hints([{ keys: ['l'], label: 'record a walk', icon: 'record' }])} — it is written to your Documents folder as it runs.</p>`
   }
   const items = savedList
     .map(
-      (r, i) => `<li class="profile${i === savedSel ? ' sel' : ''}">
+      (r, i) => `<li class="profile${i === savedSel ? ' sel' : ''}" data-key="${escapeHtml(r.id)}">
         <span class="pi">${i + 1}</span>
         <span class="pn">${escapeHtml(r.startedAt)}<br><span class="sub-line">${escapeHtml(
           `${plural(r.networks, 'network')}, ${plural(r.accessPoints, 'AP')}`
@@ -339,8 +442,7 @@ function renderSavedList(): string {
     )
     .join('')
   return `<div class="section-title">Saved recordings — Documents/magiceth</div>
-    <ul class="profiles">${items}</ul>
-    <p class="hint2"><b>Enter</b> open · <b>F</b> show in folder · <b>S</b> close</p>`
+    <ul class="profiles">${items}</ul>`
 }
 
 function renderLevel(): string {
@@ -363,7 +465,10 @@ function renderLevel(): string {
 function renderBody(): string {
   if (result && result.status !== 'ok' && networks().length === 0) {
     const fix = result.canEnableAccess
-      ? `<p class="hint2"><b>O</b> turn Location on for me (asks for admin) · <b>R</b> scan again</p>`
+      ? `<p class="hint2">${hints([
+          { keys: ['o'], label: 'turn Location on for me (asks for admin)', icon: 'location' },
+          { keys: ['r'], label: 'scan again', icon: 'refresh' }
+        ])}</p>`
       : ''
     return `<section class="panel-card">
       <div class="section-title">Wi-Fi scan</div>
@@ -374,33 +479,114 @@ function renderBody(): string {
   return `<section class="panel-card">${renderLevel()}</section>`
 }
 
+/** The legend for the level on screen: only keys that do something there. */
+function footerHints(): Hint[] {
+  const select: Hint = { keys: ['ArrowUp', 'ArrowDown'], label: 'select' }
+  // → opens as Enter does and ← steps back as Esc does, so the pad's arrows read the same way.
+  const open: Hint = { keys: ['Enter', 'ArrowRight'], label: 'open' }
+  const back: Hint = { keys: ['ArrowLeft', 'Escape'], label: 'back' }
+  const scan: Hint = { keys: ['r'], label: 'scan', icon: 'refresh' }
+  const record: Hint = {
+    keys: ['l'],
+    label: recording ? 'stop' : 'record',
+    icon: recording ? 'stop' : 'record'
+  }
+  const channel: Hint = {
+    keys: ['c'],
+    label: level === 'channels' ? 'groups' : level === 'buckets' ? 'close' : 'channels',
+    icon: 'chart'
+  }
+  const next: Hint = { keys: ['Tab'], label: 'configure' }
+  // Listening is a separate key because it is a different act: it disconnects. R has nothing to
+  // scan with while it runs, so it is not offered.
+  const live = listening()
+  const listen: Hint[] =
+    result?.canMonitor && !loaded
+      ? [
+          {
+            keys: ['m'],
+            label: live ? 'stop listening' : 'listen',
+            icon: live ? 'stop' : 'listen',
+            risky: !live
+          }
+        ]
+      : []
+  const scanKey: Hint[] = live ? [] : [scan]
+  switch (level) {
+    case 'saved':
+      return [
+        select,
+        open,
+        { keys: ['f'], label: 'folder', icon: 'folder' },
+        { keys: ['s', 'Escape'], label: 'close', icon: 'list' },
+        next
+      ]
+    case 'networks': {
+      const extra: Hint[] = []
+      if (result?.canEnableAccess && networks().length === 0)
+        extra.push({ keys: ['o'], label: 'location', icon: 'location' })
+      if (loaded) extra.push({ keys: ['f'], label: 'folder', icon: 'folder' })
+      return [
+        select,
+        open,
+        channel,
+        { keys: ['s'], label: 'saved', icon: 'list' },
+        ...scanKey,
+        record,
+        ...listen,
+        ...extra,
+        next,
+        { keys: ['Escape'], label: loaded ? 'saved list' : 'back' }
+      ]
+    }
+    case 'aps':
+      return [select, open, back, channel, ...scanKey, record, ...listen, next]
+    case 'detail': {
+      const pin: Hint[] = live
+        ? [
+            {
+              keys: ['k'],
+              label: heldOn(currentAp()) ? 'sweep again' : 'hold channel',
+              icon: 'hold'
+            }
+          ]
+        : []
+      return [back, channel, ...scanKey, record, ...listen, ...pin, next]
+    }
+    default:
+      // channels, buckets: nothing to select or open.
+      return [back, channel, ...scanKey, record, ...listen, next]
+  }
+}
+
+/**
+ * A list can shrink under the selection — a sweep that hears fewer networks than the last — and a
+ * selection past the end highlights nothing, which also makes a tap on a row do nothing, so it is
+ * pulled back inside before drawing.
+ */
+function clampSelection(): void {
+  const n = networks().length
+  if (netSel >= n) netSel = Math.max(0, n - 1)
+  const aps = currentNetwork()?.bssids.length ?? 0
+  if (apSel >= aps) apSel = Math.max(0, aps - 1)
+}
+
 export function renderWlan(): string {
+  clampSelection()
   const status = statusLine()
-  const record = `<b>L</b> ${recording ? 'stop' : 'record'}`
-  const channelKey =
-    level === 'channels'
-      ? '<b>C</b> groups'
-      : level === 'buckets'
-        ? '<b>C</b> close'
-        : '<b>C</b> channels'
-  const fixKey = result?.canEnableAccess && networks().length === 0 ? ' · <b>O</b> location' : ''
-  const footer =
-    level === 'saved'
-      ? `<b>↑↓</b> select · <b>Enter</b> open · <b>F</b> folder · <b>S</b> close · <b>Tab</b> ethernet`
-      : level === 'networks'
-        ? `<b>↑↓</b> select · <b>Enter</b> open · ${channelKey} · <b>S</b> saved · <b>R</b> scan · ${record}${fixKey}`
-        : `<b>↑↓</b> select · <b>Enter</b> open · <b>←</b> back · ${channelKey} · <b>R</b> scan · ${record}`
+  const net = currentNetwork()
+  const openNet = net ? netKey(net) : ''
   return renderShell({
     // Which list you are on, and which row you opened — so moving the selection keeps your place
     // while descending into something else starts at the top.
-    key: `wlan:${level}:${level === 'detail' ? `${netSel}:${apSel}` : level === 'aps' ? netSel : ''}`,
-    busy: scanning || recording,
+    key: `wlan:${level}:${level === 'detail' ? `${openNet}:${currentAp()?.bssid ?? ''}` : level === 'aps' ? openNet : ''}`,
+    busy: scanning || recording || listening(),
     // Live while recording: elapsed time, scans, and the file being written. Worth keeping on
     // screen while scrolling a long list.
     status: status
       ? `<div class="selector"><span class="selector-hint">${escapeHtml(status)}</span></div>`
       : '',
-    footer,
+    footer: footerHints(),
     body: renderBody()
   })
 }
@@ -427,9 +613,10 @@ async function scan(mode: 'once' | 'record'): Promise<void> {
   }
   requestRender()
   try {
-    result = await window.api.startWifiScan(dev, mode)
+    const next = await window.api.startWifiScan(dev, mode)
+    setResult(next)
     // A refused start (no helper, no permission) comes back already stopped.
-    recording = result.running
+    recording = next.running
   } catch (err) {
     console.error('wifi scan failed', err)
     recording = false
@@ -438,6 +625,68 @@ async function scan(mode: 'once' | 'record'): Promise<void> {
     scanning = false
     requestRender()
   }
+}
+
+/** Put Wi-Fi aside and listen. A refusal leaves what was on screen alone and says why. */
+async function startListening(): Promise<void> {
+  const dev = await resolveDevice()
+  scanning = true
+  // The status line says what is happening, prompt included; a standing notice would outlive it.
+  setNotice(null)
+  requestRender()
+  try {
+    const next = await window.api.startMonitor(dev)
+    if (next.status === 'ok') {
+      setResult(next)
+      recording = next.running
+    } else {
+      setNotice(next.message ?? 'Could not start listening.')
+    }
+  } catch (err) {
+    console.error('starting to listen failed', err)
+    setNotice(`Could not start listening: ${String(err)}`)
+  } finally {
+    scanning = false
+    requestRender()
+  }
+}
+
+async function stopListening(): Promise<void> {
+  setNotice(RECONNECT_NOTE)
+  try {
+    const final = await window.api.stopMonitor()
+    if (final) setResult(final)
+  } catch (err) {
+    console.error('stopping listening failed', err)
+  }
+  requestRender()
+}
+
+/** Whether the radio is held on this access point's channel; a channel number alone recurs per band. */
+function heldOn(ap: WifiBss | undefined): boolean {
+  const pinned = result?.monitor?.pinned
+  return ap !== undefined && pinned?.channel === ap.channel && pinned.band === ap.band
+}
+
+/** K on an access point: hold the radio on its channel and width, or sweep again. */
+async function togglePin(): Promise<void> {
+  const ap = currentAp()
+  if (!ap || !listening()) return
+  const release = heldOn(ap)
+  try {
+    const next = await window.api.pinMonitor(release ? null : ap.bssid)
+    if (next) setResult(next)
+    // Said once main has answered: a channel the card cannot be held on comes back unpinned.
+    if (release) setNotice(null)
+    else if (heldOn(ap)) {
+      setNotice(
+        `Holding the radio on channel ${ap.channel}, so every frame on it is heard. K again to sweep all channels.`
+      )
+    } else setNotice("This access point's channel cannot be held; still sweeping all channels.")
+  } catch (err) {
+    console.error('pinning the channel failed', err)
+  }
+  requestRender()
 }
 
 /** The one-key Location fix. Whatever comes back is shown; a failure leaves the screen as it was. */
@@ -464,7 +713,7 @@ async function stopRecording(): Promise<void> {
   requestRender()
   try {
     const final = await window.api.stopWifiScan()
-    if (final) result = final
+    if (final) setResult(final)
   } catch (err) {
     console.error('stopping the recording failed', err)
   }
@@ -551,7 +800,9 @@ function ascend(): void {
     void openSavedList()
     return
   } else {
-    if (recording) void stopRecording()
+    // The way out by keyboard stops what the mode had running, as leaving by Tab does.
+    leaveWlan()
+    setNotice(null)
     setMode('chooser')
   }
   requestRender()
@@ -566,10 +817,18 @@ export function handleWlanKey(e: KeyboardEvent): void {
   else if (e.key === 'Enter' || e.key === 'ArrowRight') descend()
   else if (e.key === 'Escape' || e.key === 'ArrowLeft') ascend()
   else if (e.key === 'r' || e.key === 'R' || e.key === ' ') {
-    if (!scanning) {
+    // While listening the station is down: a scan would only fail.
+    if (!scanning && !listening()) {
       backToLive()
       void scan('once')
     }
+  } else if (e.key === 'm' || e.key === 'M') {
+    if (!result?.canMonitor || loaded || scanning) return
+    if (listening()) void stopListening()
+    else if (confirmStep('m', '', MONITOR_EXPLAINER, pending)) void startListening()
+  } else if (e.key === 'k' || e.key === 'K') {
+    if (level !== 'detail' || !listening()) return
+    void togglePin()
   } else if (e.key === 'l' || e.key === 'L') {
     if (recording) void stopRecording()
     else {
@@ -597,12 +856,23 @@ export function handleWlanKey(e: KeyboardEvent): void {
 
 /** Leaving the mode stops the radio work; a recording must not outlive the screen it belongs to. */
 export function leaveWlan(): void {
+  // Listening first: it has Wi-Fi switched off, and the stop is what switches it back on. Main
+  // sends no update for a stop it was asked for, so the answer is what says it has ended.
+  if (listening()) {
+    void window.api
+      .stopMonitor()
+      .then((final) => {
+        if (final) setResult(final)
+        requestRender()
+      })
+      .catch(() => undefined)
+  }
   if (!recording) return
   recording = false
   void window.api
     .stopWifiScan()
     .then((final) => {
-      if (final) result = final
+      if (final) setResult(final)
       requestRender()
     })
     .catch(() => undefined)
@@ -616,8 +886,13 @@ export function enterWlan(): void {
 export function initWlan(): void {
   window.api.onWifiUpdate((update) => {
     if (update.device && update.device !== device) return
-    result = update
+    const wasListening = listening()
+    setResult(update)
     recording = update.running
+    // A session that ended on its own (refused prompt, a cap, an error) says why, once.
+    if (wasListening && update.monitor && !update.monitor.running) {
+      setNotice(update.monitor.message ?? RECONNECT_NOTE)
+    }
     requestRender()
   })
 }

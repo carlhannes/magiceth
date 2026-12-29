@@ -1,4 +1,4 @@
-/* global document, setTimeout, WebSocket, Buffer, KeyboardEvent */
+/* global document, setTimeout, WebSocket, Buffer, KeyboardEvent, localStorage */
 // Drives the built app and checks Configure mode end to end — plugin chooser, the UniFi plugin's
 // form, a user plugin, unload and reload — straight over Electron's own debugging endpoints, with
 // nothing installed: the Chrome DevTools Protocol for the page (evaluate) and the Node inspector
@@ -237,23 +237,113 @@ async function expectChooser() {
   await expectText('Hello plugin')
   await expectNoText('saying hello')
 }
+/** The first line of the highlighted list row: a plugin's title, a fruit. */
+const selectedRow = () =>
+  evalIn(
+    page,
+    () => document.querySelector('.profile.sel .pn')?.firstChild?.textContent?.trim() ?? ''
+  )
 /** Walk the chooser's selection to the plugin with this title (the list wraps). */
 async function selectPlugin(title) {
   for (let i = 0; i < 10; i++) {
-    const selected = await evalIn(
-      page,
-      () => document.querySelector('.profile.sel .pn')?.firstChild?.textContent?.trim() ?? ''
-    )
-    if (selected === title) return
+    if ((await selectedRow()) === title) return
     await press('ArrowDown')
   }
   throw new Error(`could not select "${title}"`)
+}
+/**
+ * What a finger would do: a touch pointer landing and lifting on the middle of the element, which
+ * main.ts turns into the key when it was a deliberate press (gesture.ts). Pointer events rather
+ * than click(), so the walk goes through the path a finger takes.
+ */
+const fingerScript = (el) => {
+  const r = el.getBoundingClientRect()
+  const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }
+  const ev = (type) =>
+    new el.ownerDocument.defaultView.PointerEvent(type, {
+      ...at,
+      bubbles: true,
+      cancelable: true,
+      pointerId: 7,
+      pointerType: 'touch',
+      isPrimary: true
+    })
+  el.dispatchEvent(ev('pointerdown'))
+  el.dispatchEvent(ev('pointerup'))
+}
+async function tap(selector) {
+  const hit = await evalIn(
+    page,
+    (s, finger) => {
+      const el = document.querySelector(s)
+      if (!el) return false
+      new Function('el', `(${finger})(el)`)(el)
+      return true
+    },
+    selector,
+    fingerScript.toString()
+  )
+  if (!hit) throw new Error(`nothing to tap at ${selector}`)
+  await new Promise((r) => setTimeout(r, 150))
+  trace.push(`tap ${selector} → ${await view()}`)
+}
+/**
+ * Answer the question a tap just raised, with the button beside it in the notice bar: the key that
+ * asked does not answer a tap. A second press inside the app's confirmation floor
+ * (CONFIRM_FLOOR_MS in shell.ts) counts as a bounce and is dropped, so this waits it out first.
+ */
+async function answer() {
+  await new Promise((r) => setTimeout(r, 450))
+  await tap('.notice [data-press]')
+}
+/** Tap the list row whose first line is this text. Selects it, or opens it when already selected. */
+async function tapRow(title) {
+  const hit = await evalIn(
+    page,
+    (t, finger) => {
+      const li = [...document.querySelectorAll('li.profile')].find(
+        (el) => el.querySelector('.pn')?.firstChild?.textContent?.trim() === t
+      )
+      if (!li) return false
+      new Function('el', `(${finger})(el)`)(li)
+      return true
+    },
+    title,
+    fingerScript.toString()
+  )
+  if (!hit) throw new Error(`no row "${title}" to tap`)
+  await new Promise((r) => setTimeout(r, 150))
+  trace.push(`tap row ${title} → ${await view()}`)
 }
 
 // --- The walk ---
 
 async function run() {
   await expectSelector('.chooser')
+
+  // The key size is the topbar button's to change, and it cycles: walk it to large, where the pad
+  // exists, checking on the way that small folds the pad away. The person's own choice is put back
+  // afterwards (this runs on the app's real profile).
+  const sizeNow = () => evalIn(page, () => document.documentElement.dataset.size)
+  for (let i = 0; i < 3 && (await sizeNow()) !== 'large'; i++) {
+    if ((await sizeNow()) === 'small') {
+      if (await evalIn(page, () => Boolean(document.querySelector('.pad'))))
+        throw new Error('the small key size still shows the pad')
+    }
+    await tap('[data-action="size"]')
+  }
+  if ((await sizeNow()) !== 'large') throw new Error('the key size button never reached large')
+  await expectSelector('.pad')
+
+  // Keep on top asks the main process and shows what the window is now; off again afterwards.
+  const pinned = () =>
+    evalIn(page, () =>
+      document.querySelector('[data-action="ontop"]')?.getAttribute('aria-pressed')
+    )
+  await tap('[data-action="ontop"]')
+  await until(async () => (await pinned()) === 'true', 'the window kept on top', 3000)
+  await tap('[data-action="ontop"]')
+  await until(async () => (await pinned()) === 'false', 'the window let go', 3000)
   await press('3')
   await expectText('UniFi adoption')
   await expectText('Hello plugin')
@@ -333,7 +423,8 @@ async function run() {
     5000
   )
   await fill('#pf-0', 'Ada')
-  await submitForm()
+  // Saved by a finger on the pad's Enter: the form's own click must survive the ghost filter.
+  await tap('.pad [data-press="Enter"]')
   await expectText('named Ada')
   await expectNoText('Your name')
   await press('n')
@@ -358,9 +449,141 @@ async function run() {
   await press('Escape')
   await expectSelector('.chooser')
   await shot('mode-chooser')
+
+  // --- The same screens by touch: main.ts turns every tap below into the key it stands for ---
+  await tap('.mode-card[data-press="3"]')
+  await expectChooser()
+  // A tap on a row selects it; a tap on the selected row opens it. Make sure Hello is not already
+  // selected, or the first tap would open it.
+  if ((await selectedRow()) === 'Hello plugin') await tapRow('UniFi adoption')
+  await tapRow('Hello plugin')
+  if ((await selectedRow()) !== 'Hello plugin') throw new Error('tapping a row did not select it')
+  await tapRow('Hello plugin')
+  await expectText('Hello again, reloaded.')
+  // The example's fruit list is the plugin's own selection: apple is picked, cherry is one step
+  // back round the wrap, so the tap must go the short way and the plugin must land on cherry.
+  if ((await selectedRow()) !== 'apple')
+    throw new Error(`expected apple, got "${await selectedRow()}"`)
+  await tapRow('cherry')
+  if ((await selectedRow()) !== 'cherry') throw new Error('tapping a plugin row did not move it')
+  await tap('.pad [data-press="ArrowDown"]')
+  if ((await selectedRow()) !== 'apple')
+    throw new Error('the legend arrow did not move the selection')
+  await tap('footer [data-press="n"]')
+  await expectSelector('#pf-0')
+  await tap('.pad [data-press="Escape"]')
+  await expectNoText('Your name')
+  await shot('hello-by-touch')
+  await tap('.pad [data-press="Escape"]')
+  await expectChooser()
+  await tap('.pad [data-press="Escape"]')
+  await expectSelector('.chooser')
+
+  // Ethernet: the profile panel from the legend and back. The empty screen has only the way out.
+  await tap('.mode-card[data-press="1"]')
+  await until(async () => (await view()).startsWith('ethernet:'), 'ethernet mode', 5000)
+  if ((await view()) !== 'ethernet:empty') {
+    await tap('footer [data-press="p"]')
+    await expectSelector('.panel-card .profiles')
+    await shot('profiles-by-touch')
+    await tap('.pad [data-press="Escape"]')
+    await until(
+      () => evalIn(page, () => !document.querySelector('.panel-card .profiles')),
+      'the panel to close',
+      5000
+    )
+  }
+  await tap('.pad [data-press="Escape"]')
+  await expectSelector('.chooser')
+
+  // Wi-Fi: the channel view from the legend, then back out.
+  await tap('.mode-card[data-press="2"]')
+  await until(async () => (await view()).startsWith('wlan:'), 'wlan mode', 5000)
+  await tap('footer [data-press="c"]')
+  await until(async () => (await view()).startsWith('wlan:channels'), 'the channel view', 5000)
+  await tap('.pad [data-press="Escape"]')
+  await until(async () => (await view()).startsWith('wlan:networks'), 'the network list', 5000)
+
+  // Listening, when a capture is named to play back (MAGICETH_MONITOR_REPLAY=<file.pcap>): a
+  // computer that cannot listen can still be driven through the screens. The key asks first, then
+  // the list fills as sweeps complete, and stopping hands the Wi-Fi back. The capture has to be
+  // longer than the walk (a minute is plenty): when it ends the session ends with it.
+  if (process.env.MAGICETH_MONITOR_REPLAY) {
+    await until(
+      () => evalIn(page, () => Boolean(document.querySelector('footer [data-press="m"]'))),
+      'the listen key',
+      15000
+    )
+    await tap('footer [data-press="m"]')
+    await expectText('Monitor mode')
+    await answer()
+    await expectText('Listening')
+    await shot('wlan-listening-start')
+    await until(
+      () => evalIn(page, () => document.querySelectorAll('.panel-card .profile').length > 0),
+      'access points heard while listening',
+      30000
+    )
+    await shot('wlan-listening-networks')
+    // The replayed access points sit among whatever the real scan found, and arrive when the first
+    // sweep closes. Rows are taken by name; a tap on a row that is not selected selects it, and on
+    // one that is, opens it. Open the network until the replayed access point is in its list.
+    const open = async (title, view_) => {
+      for (let i = 0; i < 3 && !(await view()).startsWith(view_); i++) await tapRow(title)
+      if (!(await view()).startsWith(view_)) throw new Error(`could not open ${title}`)
+    }
+    await until(
+      async () => {
+        try {
+          await open('tdc_nomap', 'wlan:aps')
+        } catch {
+          await new Promise((r) => setTimeout(r, 1000))
+          return false
+        }
+        if ((await text()).includes('74:ac:b9:00:00:01')) return true
+        await tap('.pad [data-press="Escape"]')
+        await new Promise((r) => setTimeout(r, 2000))
+        return false
+      },
+      'the replayed access points',
+      60000
+    )
+    await shot('wlan-listening-aps')
+    await open('74:ac:b9:00:00:01', 'wlan:detail')
+    await expectText('Deauths heard')
+    await expectText('frames/s')
+    await shot('wlan-listening-detail')
+    await tap('footer [data-press="c"]')
+    await expectText('frames/s')
+    await shot('wlan-listening-channels')
+    await tap('footer [data-press="c"]')
+    await tap('footer [data-press="c"]')
+    await tap('footer [data-press="m"]')
+    await expectText('Stopped listening')
+    await shot('wlan-listening-stopped')
+
+    // Leaving the mode by Esc while listening stops the session, as leaving by Tab does: back in
+    // the mode, nothing says it is still listening, and no tick from main brings it back.
+    await tap('footer [data-press="m"]')
+    await expectText('Monitor mode')
+    await answer()
+    await expectText('Wi-Fi off until you stop')
+    const atChooser = () => evalIn(page, () => Boolean(document.querySelector('.chooser')))
+    for (let i = 0; i < 5 && !(await atChooser()); i++) await tap('.pad [data-press="Escape"]')
+    await expectSelector('.chooser')
+    await tap('.mode-card[data-press="2"]')
+    await until(async () => (await view()).startsWith('wlan:'), 'wlan mode', 5000)
+    await new Promise((r) => setTimeout(r, 2500))
+    await expectNoText('Wi-Fi off until you stop')
+    await shot('wlan-listening-left-by-escape')
+  }
+
+  await tap('.pad [data-press="Escape"]')
+  await expectSelector('.chooser')
 }
 
 let failed = false
+const savedSize = await evalIn(page, () => localStorage.getItem('magiceth.keySize'))
 try {
   await run()
 } catch (err) {
@@ -372,6 +595,14 @@ try {
   )
 }
 
+await evalIn(
+  page,
+  (v) =>
+    v === null
+      ? localStorage.removeItem('magiceth.keySize')
+      : localStorage.setItem('magiceth.keySize', v),
+  savedSize
+).catch(() => undefined)
 await inMain('e.app.quit()').catch(() => undefined)
 page.close()
 main.close()

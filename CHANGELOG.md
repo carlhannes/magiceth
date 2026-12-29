@@ -9,6 +9,93 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
 
 ## [Unreleased]
 
+### Added
+
+- **Touch.** Every key in the legend is now a button, the mode cards and list rows are tappable
+  (tap to select, tap again to open — except a profile, which a tap only selects, since applying it
+  reconfigures the port), the adapter and port chips too, and a pending confirmation has its answer
+  as a button beside the question. A tap is turned into the same keypress the
+  keyboard would send, so nothing else changed: one layout, the same keys, and plugins get it for
+  free. Keys, chips, rows and form fields are at least 48 px tall, a pressed one fills so it shows
+  around a fingertip, and a form carries `Enter save` and `Esc cancel` in its legend, where they stay
+  in view on a short screen.
+- **A navigation pad that never moves.** The arrows, `Enter`, `Esc` and `Tab` sit in a pad of seven
+  buttons at the right edge (under the screen, at the right, when held upright), the same on every
+  screen; a key a screen does not use is dimmed in its place. Each screen's own keys stay in the row
+  at the bottom, with the ones that change the network or delete something last and set apart.
+- **Icons by touch, keycaps by keyboard.** Used by touch, every key shows an icon with its key in a
+  corner; the first keystroke brings the keycaps back. Nothing moves when it switches, and every
+  key keeps its label. Icons from Lucide (ISC).
+- **A tap has to be meant.** A press acts when the finger lifts, on the button it landed on, after
+  little movement and less than 0.8 s — sliding off, scrolling and a resting thumb do nothing. A
+  tap on `M`, `U` or `Enter apply` asks first even on a dongle (a key still acts at once), and a
+  question raised by a tap is answered by the button beside it, not by tapping the key again. A
+  mouse click acts like the key. The mouse events a browser sends after a tap no longer land on the
+  screen the tap opened. A thumb resting on the screen while the machine is held neither freezes it
+  nor blocks another finger's tap, and a press acts on what was selected when it began: if a
+  dongle plugged in just then takes the selection, or withdraws the question being answered, the
+  press does nothing.
+- **Three key sizes and a layout that follows the window.** `Keys` in the top bar switches between
+  large (for a finger), medium and small (a keyboard legend, without the pad); the choice is
+  remembered, and a touch screen starts large. The arrangement follows the window's shape: the pad
+  at the right edge when wide, under the screen when upright, and a narrow column beside other work
+  gets the keys as a grid of tiles above the pad.
+- **Keep on top.** `On top` in the top bar keeps the window above others on macOS, Windows and
+  Linux under X11. Under Wayland the desktop decides, and the app says where GNOME offers it.
+- **Plugins: `KeyHint.icon`** (API 1, by addition) picks an icon for a key from the app's list, and
+  a plugin's screen now has `Tab` in its legend, so it can be left by touch.
+- **The start screen sets the computer up.** Under the three modes it lists the tools the app leans
+  on that are missing (`iw`, `curl`, `tcpdump` on a fresh Ubuntu) and `K` installs them with the
+  system's package manager; on Linux, `A` installs, after a confirming press and one prompt, a
+  sudoers rule for a fixed helper so that no privileged action asks for a password again (see
+  SECURITY.md — it is root for that account). Nothing is shown where nothing is missing.
+- **Listening to the air (Linux, `M` in Wi-Fi mode).** Where the card has monitor mode — the Intel
+  AX201 of the Fortis laptop is the target — one elevated script puts Wi-Fi aside, hears every
+  channel in turn and puts Wi-Fi back on every way out. The screens work on what it hears as they do
+  on a scan, and add what a scan cannot know: frames per second and retries per channel beside the
+  load each access point claims, quiet channels and channels the card refused, hidden networks,
+  each access point's share of the air and its deauthentications, and `K` to hold the radio on one
+  access point's channel. Nothing is sent; only radio and 802.11 headers are read, no station's
+  address is kept, and the capture is deleted when you stop. `MAGICETH_MONITOR_REPLAY=<file.pcap>`
+  plays a capture back for development. Not yet run on a card — LINUX-TEST.md section 7.
+- **Linux builds: a `.deb`** (x64, arm64) next to the AppImage, carrying electron-builder's AppArmor
+  profile for Ubuntu 24.04's user-namespace restriction and `tcpdump`, `iw`, `curl` as Recommends.
+- **Profiles on Linux go through NetworkManager** where it manages the port: a connection of the
+  app's own, in memory, replaced on every apply and brought back on a replug. Static profiles now
+  carry their DNS servers there, and a DHCP profile no longer needs `dhclient`, which Ubuntu 24.04
+  does not install. Ports NetworkManager does not manage keep the `ip`/`dhclient` script.
+
+### Fixed
+
+- **The Linux port survey could not write its file.** Root was appending to a file the app had
+  created in `/tmp`, which Linux's `fs.protected_regular` refuses; the elevated scripts now write
+  into a per-user scratch directory and root creates the file itself.
+- **A refused admin prompt is recognised the same way everywhere.** pkexec's exit 126 was not, so
+  a dismissed dialog left a Linux survey "running" at zero frames.
+
+- **Legends that named keys that did nothing.** The mode chooser claimed `Tab` switched modes (it
+  now does); the empty Ethernet screen offered `Esc` while swallowing it; the profile panel
+  advertised `1`–`9` without applying anything, and kept the dashboard's keys in the footer while
+  they were inert; the saved-recordings list said `Tab` went to Ethernet when it went to Configure.
+  Each now says what it does, and does what it says.
+- **Enter saves the profile editor**, as it already did a plugin's form.
+- **The Wi-Fi selection stays on its network when the list re-sorts.** It was a position, so a push
+  that moved another network into it moved the highlight with it, and the next `Enter` opened that
+  one. An open network or access point that is no longer heard now steps back to the list.
+
+### Changed
+
+- **Deleting a profile asks first.** `Backspace` names the profile and waits for a second press; a
+  deleted profile cannot be brought back.
+- **A confirmation cannot be answered by accident.** A held key's auto-repeat no longer counts as
+  the second press, nor does the same key again within 0.4 s.
+- **The window fits the screen.** Its height is capped at the display's work area, so on an 11.6"
+  laptop the legend is not pushed below the bottom edge, and on a small screen (a work area at most
+  1366 px wide: a 10–12" laptop or a tablet) it starts maximized, with the content in one column
+  at most 1000 px wide.
+- **Whether a tool is installed is a PATH lookup**, not a `--version` run; it also looks in the sbin
+  directories Debian keeps off a user's PATH, where `iw` lives.
+
 ## [0.7.0] – 2026-10-28
 
 ### Fixed

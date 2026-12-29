@@ -1,14 +1,18 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
 import os from 'node:os'
 import { listAdapters } from './capabilities/adapters'
+import { installSetup, setupStatus } from './capabilities/setup'
 import { runDiagnostics } from './capabilities/diagnostics'
 import { startSurvey, stopSurvey } from './capabilities/survey'
 import { startSpeedTest, stopSpeedTest } from './capabilities/speedtest'
 import {
   enableWifiAccess,
   endWifiSession,
+  pinMonitor,
+  startMonitor,
   startWifiScan,
+  stopMonitor,
   stopWifiScan
 } from './capabilities/wifiscan'
 import { listRecordings, readRecording, revealRecording } from './capabilities/recordings'
@@ -28,7 +32,7 @@ import {
   pluginSubmit
 } from './plugins/loader'
 import { getPlatform } from './platform'
-import type { Adapter, Profile, ReconfigResult } from '../shared/types'
+import type { Adapter, OnTopResult, Profile, ReconfigResult } from '../shared/types'
 import type { KeyPress } from '../shared/plugin'
 
 // The hotplug probe: a signature over os.networkInterfaces() (platform-independent, no
@@ -44,10 +48,23 @@ function interfaceSignature(): string {
     .join(';')
 }
 
+/**
+ * A work area at most this wide (in logical px) is a small screen: a 10–12" laptop or a tablet,
+ * where the narrow window wastes the screen and every finger target in it is smaller than it has to
+ * be. There the window starts maximized; on a larger screen it opens narrow beside other work.
+ */
+const SMALL_SCREEN_WIDTH = 1366
+
 function createWindow(): BrowserWindow {
+  const workArea = screen.getPrimaryDisplay().workAreaSize
   const win = new BrowserWindow({
     width: 480,
-    height: 820,
+    // Tall enough for a port's whole readout, but never taller than the screen: on an 11.6" laptop
+    // the work area is under 800 px and a window that overruns it hides the key legend.
+    height: Math.min(820, workArea.height),
+    // The layout holds down to a phone-sized column (styles.css); below that nothing fits.
+    minWidth: 340,
+    minHeight: 420,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -58,7 +75,12 @@ function createWindow(): BrowserWindow {
     }
   })
 
-  win.on('ready-to-show', () => win.show())
+  win.on('ready-to-show', () => {
+    // maximize() shows the window, maximized from its first frame, but does not focus it; show()
+    // does, so the first keystroke lands in the app.
+    if (workArea.width <= SMALL_SCREEN_WIDTH) win.maximize()
+    win.show()
+  })
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -124,6 +146,10 @@ function startHotplugPolling(): void {
 }
 
 app.whenReady().then(() => {
+  // The start screen's setup card. Status is a few PATH lookups (and one `sudo -n` on Linux);
+  // install runs the package manager or writes the admin rule, through the elevated path.
+  ipcMain.handle('setup:status', () => setupStatus())
+  ipcMain.handle('setup:install', (_event, ids: string[]) => installSetup(ids))
   ipcMain.handle('adapters:list', () => listAdapters())
   ipcMain.handle('diagnostics:run', (_event, device: string) => runDiagnostics(device))
   // The survey runs until stopped, pushing partial results as they accumulate.
@@ -157,6 +183,17 @@ app.whenReady().then(() => {
     })
   )
   ipcMain.handle('wifi:stop', () => stopWifiScan())
+  // Listening disconnects Wi-Fi and asks for admin; the renderer confirms before it asks. Updates
+  // arrive on the same channel as the scan's.
+  ipcMain.handle('wifi:monitor:start', (_event, device: string) =>
+    startMonitor(device, (result) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.webContents.send('wifi:update', result)
+      }
+    })
+  )
+  ipcMain.handle('wifi:monitor:stop', () => stopMonitor())
+  ipcMain.handle('wifi:monitor:pin', (_event, bssid: string | null) => pinMonitor(bssid))
   // Privileged and opt-in (UAC on Windows): the renderer asks for a confirming second press first.
   ipcMain.handle('wifi:enableAccess', () => enableWifiAccess())
 
@@ -165,6 +202,21 @@ app.whenReady().then(() => {
   ipcMain.handle('recordings:list', () => listRecordings())
   ipcMain.handle('recordings:read', (_event, id: string) => readRecording(id))
   ipcMain.handle('recordings:reveal', (_event, id: string) => revealRecording(id))
+  ipcMain.handle('window:onTop', (event, on: boolean): OnTopResult => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return { onTop: false }
+    // Under Wayland no protocol lets a window put itself above others: the call would do nothing
+    // and the button would lie. GNOME offers it itself, in the window menu.
+    if (process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland') {
+      return {
+        onTop: false,
+        message:
+          'Here the desktop decides what stays on top: press Alt+Space (or right-click the title bar) and pick "Always on Top".'
+      }
+    }
+    win.setAlwaysOnTop(on)
+    return { onTop: win.isAlwaysOnTop() }
+  })
 
   // Profiles
   ipcMain.handle('profiles:list', () => loadProfiles())
@@ -218,6 +270,8 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   stopSurvey()
   stopSpeedTest()
+  // Listening first: its stop file is what makes the root script put the Wi-Fi back.
+  stopMonitor()
   stopWifiScan()
   endWifiSession()
   // The parts that matter — the address-hold stop file and the DHCP socket — go before its first

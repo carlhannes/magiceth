@@ -15,7 +15,10 @@ checks — so a test may only import modules whose import chain never reaches `e
 `recordings.ts`, `profiles.ts`, `index.ts` and anything importing them are out. `require('electron')`
 without the binary starts a download, so the symptom is a suite that prints "Downloading Electron
 binary..." in CI and then stalls or fails, while everything passes locally. Check a new suite's
-import chain rather than waiting for CI to show it.
+import chain rather than waiting for CI to show it. The one way round it is to replace the module
+that reaches Electron with `vi.mock(path, factory)`, whose factory stands in without loading the
+original — `test/wifiscan-monitor.test.ts` does that for `recordings.ts`, and mocks `electron`
+itself with a factory that throws, so a new import of it fails the suite instead of CI.
 
 The load-bearing test surface is the pure parsers in `test/`. If you change a parser, feed it
 **real captured output** rather than output you invented — the two multi-dongle bugs found on
@@ -177,7 +180,9 @@ rather than implying coverage:
   script (`*AddressHoldScript` in `platform/`), a pure function with a test. The DHCP server binds
   port 67 unprivileged — verified on macOS 27, true on Windows, and arranged on Linux by the script
   lowering `ip_unprivileged_port_start`. Running the app binary as root would also fail outright
-  on an AppImage, because root cannot read a FUSE mount.
+  on an AppImage, because root cannot read a FUSE mount — which is also why the Linux admin helper
+  is written by the app on request rather than shipped by the package: it has to work the same
+  from an AppImage, a `.deb` and `npm run dev`.
 - **The DHCP socket hears every interface.** `lease.ts` is written so that a packet from the
   office LAN gets silence; keep it that way (no unicast replies, no NAK, nothing outside the pool)
   and add a test for every new case.
@@ -192,5 +197,27 @@ rather than implying coverage:
 - Commands run through `run()`/`runJson()` (`execFile`, argument array, no shell). The single
   exception is elevation in `privilege.ts`, where every interpolated value goes through `shQuote`
   or `psEscapeDouble`.
+- Elevation goes through `privilege.ts` only — never call `sudo` or `pkexec` from anywhere else.
+  Files an elevated script writes go through `scratchFile()` (`util/scratch.ts`): bare `/tmp` is
+  refused to root under Linux's `fs.protected_regular`. Long-running elevated scripts end in
+  `true`, so that exit 126/127 can mean "the prompt was refused" (`elevationRefused()`); one that
+  never reaches its end, like the listening script, exits only with 0, 1 or 128+signal.
+- The listening script (`linuxMonitorScript`, `platform/iw.ts`) changes what the machine is
+  connected to, so it restores through `trap … EXIT` on every way out, kills `tcpdump` with `kill -9`
+  first (SIGTERM does not stop it mid-read), and is tested by running it, under `sh` and under
+  `dash`, against stand-ins — keep it that way when it changes (`test/monitor-script.test.ts`). The
+  decoder in `monitor/dot11.ts` never reads a station's address or a frame's payload, and
+  `monitor/model.ts` has no store that could hold one: a per-device view would be a deliberate new
+  feature that says so in SECURITY.md, not a field added on the way past.
+- `MAGICETH_MONITOR_REPLAY=<file.pcap>` plays a capture back instead of elevating; it is the only
+  way to drive the listening screens without a card that can listen, `npm run ui-check` included
+  (its rates are not measurements). A fixture capture keeps only frames of your own devices and the
+  beacons of access points; do not commit other people's client traffic.
+- Whether a tool is installed is `toolPath()` (`util/tools.ts`), a PATH lookup — never a
+  `--version` probe through `run()`, which cannot tell a missing tool from a failing one.
 - Parsing stays in exported pure functions so it can be unit-tested without touching hardware.
+- A legend entry (`Hint.keys` in the renderer) holds real `KeyboardEvent.key` values, never
+  display text: every entry is a button, and a tap dispatches exactly those keys. The navigation
+  keys among them are drawn in the fixed pad, so write a screen's arrows, `Enter`, `Esc` and `Tab`
+  into its legend rather than beside a list; `ui-check` taps those as `.pad [data-press=…]`.
 - `resources/chipsets.json` is the only chipset source of truth.

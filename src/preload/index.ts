@@ -10,13 +10,18 @@ import type {
   WifiAccessResult,
   WifiScanResult,
   RecordingSummary,
-  SavedRecording
+  SavedRecording,
+  SetupItem,
+  SetupOutcome,
+  OnTopResult
 } from '../shared/types'
 import type { KeyPress, PluginActivation, PluginManifest, PluginScreen } from '../shared/plugin'
 
 // Exposes a small, typed API on window.api. contextIsolation is on and the renderer
 // never gets direct access to Node/Electron — only these methods.
 const api: MagicethApi = {
+  setupStatus: (): Promise<SetupItem[]> => ipcRenderer.invoke('setup:status'),
+  installSetup: (ids: string[]): Promise<SetupOutcome> => ipcRenderer.invoke('setup:install', ids),
   listAdapters: () => ipcRenderer.invoke('adapters:list'),
   onAdaptersChanged: (cb: (adapters: Adapter[]) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: Adapter[]): void => cb(data)
@@ -49,6 +54,11 @@ const api: MagicethApi = {
   startWifiScan: (device: string, mode: 'once' | 'record'): Promise<WifiScanResult> =>
     ipcRenderer.invoke('wifi:start', device, mode),
   stopWifiScan: (): Promise<WifiScanResult | null> => ipcRenderer.invoke('wifi:stop'),
+  startMonitor: (device: string): Promise<WifiScanResult> =>
+    ipcRenderer.invoke('wifi:monitor:start', device),
+  stopMonitor: (): Promise<WifiScanResult | null> => ipcRenderer.invoke('wifi:monitor:stop'),
+  pinMonitor: (bssid: string | null): Promise<WifiScanResult | null> =>
+    ipcRenderer.invoke('wifi:monitor:pin', bssid),
   enableWifiAccess: (): Promise<WifiAccessResult> => ipcRenderer.invoke('wifi:enableAccess'),
   onWifiUpdate: (cb: (result: WifiScanResult) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: WifiScanResult): void => cb(data)
@@ -59,6 +69,7 @@ const api: MagicethApi = {
   readRecording: (id: string): Promise<SavedRecording | null> =>
     ipcRenderer.invoke('recordings:read', id),
   revealRecording: (id: string): Promise<void> => ipcRenderer.invoke('recordings:reveal', id),
+  setOnTop: (on: boolean): Promise<OnTopResult> => ipcRenderer.invoke('window:onTop', on),
   listProfiles: (): Promise<Profile[]> => ipcRenderer.invoke('profiles:list'),
   saveCurrentAsProfile: (device: string, name: string): Promise<Profile[]> =>
     ipcRenderer.invoke('profiles:saveCurrent', device, name),

@@ -20,8 +20,9 @@ selection by itself.
 **Wi-Fi mode** points the same idea at the air: every network in earshot, the access
 points behind each one, and for each of them channel, width, band, PHY generation with MIMO stream
 count, security, channel utilization, client count and manufacturer — all read out of the raw
-beacon, so nothing needs monitor mode and your connection stays up. Press `L` and it records while
-you walk a site, writing CSVs you can open in a spreadsheet.
+beacon, so scanning needs no monitor mode and your connection stays up. Press `L` and it records
+while you walk a site, writing CSVs you can open in a spreadsheet. On a Linux laptop whose card can
+listen, `M` goes further: it hears every channel at once and shows how busy the air really is.
 
 **Configure mode** uses the port to set a device up rather than to look at it. It is a small
 plugin system; the plugin it ships with adopts a factory-default UniFi switch or access point —
@@ -72,7 +73,7 @@ orchestrates the OS's own network commands — no custom drivers, no background 
 - **Active control** — roll a new (locally-administered) MAC, switch between DHCP and static profiles, create/edit profiles inline, and undo the last change.
 - **WLAN mode** — the same idea pointed at the air. Every network in earshot, the access points behind each one, and per access point: channel, band, width, PHY generation with MIMO stream count (`802.11be, MIMO 4×4`), security read from the actual AKM suites, channel utilization, client count, country, and the
   manufacturer looked up from the IEEE OUI registries — including for the randomised BSSIDs modern
-  access points use, where the maker is recovered from the beacon's own vendor elements instead. All of it is decoded from the raw beacon, so **no monitor mode and no disconnection** — your Wi-Fi keeps working while you scan. Press `L` to record: it keeps scanning while you walk a site and gives min/max/average for signal, clients and channel load, keeping access points you have moved away from. macOS and Windows hand out this detail only to an app allowed to use your location, which magiceth asks for once on macOS and points you to in Settings on Windows; Linux reads it straight from `iw`. Verified live on macOS and Windows 11; implemented but not yet run on Linux — see [docs/WIFI-FINDINGS.md](docs/WIFI-FINDINGS.md) for exactly what is and is not obtainable on each.
+  access points use, where the maker is recovered from the beacon's own vendor elements instead. All of it is decoded from the raw beacon, so **scanning needs no monitor mode and never disconnects you** — your Wi-Fi keeps working while you scan; listening (`M`, Linux) is a separate key that does disconnect, and says so. Press `L` to record: it keeps scanning while you walk a site and gives min/max/average for signal, clients and channel load, keeping access points you have moved away from. macOS and Windows hand out this detail only to an app allowed to use your location, which magiceth asks for once on macOS and points you to in Settings on Windows; Linux reads it straight from `iw`. Verified live on macOS and Windows 11; implemented but not yet run on Linux — see [docs/WIFI-FINDINGS.md](docs/WIFI-FINDINGS.md) for exactly what is and is not obtainable on each.
 
 ### Cheap things happen by themselves; expensive things need intent
 
@@ -144,6 +145,11 @@ first launch asks for a confirmation — see [SECURITY.md](SECURITY.md).
   build, or strip the quarantine flag before opening —
   `xattr -d com.apple.quarantine ~/Downloads/magiceth-0.6.0-arm64.dmg`.
 - **Windows.** SmartScreen says "Windows protected your PC": More info → **Run anyway**.
+- **Linux.** Install the `.deb` — `sudo apt install ./magiceth_<version>_amd64.deb` (or
+  `_arm64`) — which puts in place the AppArmor profile Ubuntu 24.04 needs for Electron's sandbox
+  and a launcher in the menu. The AppImage is for distributions without `.deb`; on Ubuntu 24.04 it
+  needs `libfuse2t64` and still trips the sandbox restriction. The first screen lists anything the
+  app leans on that is missing (`iw`, `curl`, `tcpdump`) and offers to install it.
 
 ### From source
 
@@ -158,26 +164,44 @@ npm run dev        # starts the app in development mode
 
 Launch the app (does **not** require admin). It opens on a chooser with three modes — press `1`/`E`
 for **Ethernet**, `2`/`W` for **Wi-Fi** or `3`/`C` for **Configure**. `Tab` cycles through them at
-any time and `Esc` steps back out. Everything is controlled from the keyboard.
+any time and `Esc` steps back out. Everything is controlled from the keyboard, or by touch: every
+key in the legend is also a button — the arrows, `Enter`, `Esc` and `Tab` in a pad that stays in
+the same place on every screen, each screen's own keys in the row at the bottom — the mode cards
+and the list rows are tappable — tap a row to select it, tap it again to open it — and a pending
+confirmation has its answer as a button beside the question. A profile is the exception: a tap
+only selects it, and `Enter apply` or its number applies it. Used by touch the buttons show icons,
+with the key in a corner; the first keystroke brings the keycaps back. `Keys` in the top bar
+switches between three key sizes — large for a finger, medium, and small, a keyboard legend
+without the pad — and the layout follows the window, down to a narrow column beside other work.
+`On top` keeps the window above others (on GNOME under Wayland the desktop does that itself:
+Alt+Space → Always on Top). A tap acts when the finger
+lifts, on the same button, without sliding; and a tap on `M`, `U` or `Enter apply` asks first even
+on a dongle.
+
+If something the app leans on is missing — `iw` or `curl` on a fresh Ubuntu, `tcpdump` where it was
+never installed — the start screen says so under the three modes, and `K` installs it with the
+system's package manager (one admin prompt, or none after `A`, see
+[Privileged actions](#privileged-actions)). On a Mac or a Windows machine those tools ship with the
+system, so the card never appears there.
 
 ### Ethernet mode
 
 With a dongle plugged in, identification and diagnostics are shown automatically.
 
-| Key               | Action                                                                 |
-| ----------------- | ---------------------------------------------------------------------- |
-| `↑` `↓`           | Switch selected port (or navigate the profile panel)                   |
-| `R` / space       | Re-run diagnostics                                                     |
-| `C`               | Start / stop the port survey (VLANs on the wire, LLDP/CDP)             |
-| `T`               | Start / stop the speed test (real transfer, see above)                 |
-| `I`               | Open/close the chipset sub-view (capabilities + raw USB IDs)           |
-| `M`               | Roll a new MAC address                                                 |
-| `P`               | Open/close the profile panel                                           |
-| `1`–`9` / `Enter` | Apply a profile to the adapter                                         |
-| `N` / `E`         | New / edit the selected profile (the form is filled in with the mouse) |
-| `Backspace`       | Delete the selected profile                                            |
-| `S`               | Save the current config as a profile                                   |
-| `U`               | Undo the last change                                                   |
+| Key               | Action                                                       |
+| ----------------- | ------------------------------------------------------------ |
+| `↑` `↓`           | Switch selected port (or navigate the profile panel)         |
+| `R` / space       | Re-run diagnostics                                           |
+| `C`               | Start / stop the port survey (VLANs on the wire, LLDP/CDP)   |
+| `T`               | Start / stop the speed test (real transfer, see above)       |
+| `I`               | Open/close the chipset sub-view (capabilities + raw USB IDs) |
+| `M`               | Roll a new MAC address                                       |
+| `P`               | Open/close the profile panel                                 |
+| `1`–`9` / `Enter` | Apply a profile to the adapter                               |
+| `N` / `E`         | New / edit the selected profile                              |
+| `Backspace`       | Delete the selected profile                                  |
+| `S`               | Save the current config as a profile                         |
+| `U`               | Undo the last change                                         |
 
 ### Wi-Fi mode
 
@@ -201,9 +225,25 @@ it; opening an access point shows everything known about it.
 | `Esc` / `←`   | Back up a level; from the top, back to the mode chooser                       |
 | `R` / space   | Scan again now                                                                |
 | `L`           | Start / stop recording — keeps scanning and tracks min/max/avg while you move |
+| `M`           | Linux, when the card can listen: start / stop listening (see below)           |
+| `K`           | While listening, on an access point: hold its channel / sweep again           |
 | `C`           | Channel view, then the same grouped into bands' blocks, then back             |
 | `S`           | Saved recordings — open one to view it; `F` reveals it in the file manager    |
 | `O`           | Windows only, after a refused scan: turn Location on (asks for admin)         |
+
+**Listening (`M`, Linux).** A scan asks the radio what it found; listening puts a monitor interface
+next to the Wi-Fi card, hears every Wi-Fi frame on every channel in turn, and adds what a scan
+cannot know: how many frames per second each channel really carries and how many of them are
+retries (next to the load each access point _claims_), channels that are quiet or that the card
+refused, hidden networks, each access point's own share of the air, and how many deauthentications
+and disassociations it has been seen sending or receiving. It asks first, because **Wi-Fi is off
+while it runs** — it is put back when you stop or the app quits (if the app is killed instead, at the script's own
+15-minute limit), and takes about ten seconds to reconnect — and because it needs admin (no prompt once the start screen's `A` has run).
+Nothing is ever sent. Only radio information and the 802.11 headers are read: the contents of other
+people's traffic and the addresses of the devices talking are not looked at, kept or shown. The
+capture goes to a temporary file that is deleted when you stop. It needs a card with monitor mode
+(the Intel AX201 of the Fortis laptop is the target), `iw` and `tcpdump`; where one is missing the
+key is simply not offered. It stops by itself after 15 minutes or 256 MB.
 
 **Recordings are saved to `Documents/magiceth`** as two CSVs you can open in any spreadsheet: a
 time log written as you walk (one row per access point per snapshot, at least two seconds apart)
@@ -315,6 +355,16 @@ capture packets (LLDP/CDP) require admin/root and request it **per action** via 
 an extra address on the port for its duration; the DHCP server itself runs unprivileged. See
 [SECURITY.md](SECURITY.md).
 
+**On Linux you can make the prompts go away.** The start screen offers `A` ("admin once"): one
+`pkexec` prompt installs a rule in `/etc/sudoers.d` and a three-line helper in
+`/usr/local/libexec`, and from then on every privileged action runs through `sudo -n` without
+asking. Read [SECURITY.md](SECURITY.md) before pressing it — it is passwordless root for your
+account through that helper, which is what a dedicated field laptop wants and a shared machine does
+not. `sudo rm` of the two files puts things back. If your username is not a plain lower-case one the
+app will not write the rule; the equivalent by hand is a file `/etc/sudoers.d/magiceth` holding
+`<user> ALL=(root) NOPASSWD: /usr/local/libexec/magiceth-elevate` (root, mode 0440, checked with
+`visudo -cf`) and the helper itself — `#!/bin/sh` and `exec /bin/sh -c "$1"` — root, mode 0755.
+
 ### What leaves the machine
 
 Everything the tool does stays on the local link, with one exception you start yourself: the
@@ -343,7 +393,8 @@ Open Anyway route instead of "damaged"; [docs/RELEASING.md](docs/RELEASING.md) h
 prove the seal is complete before anything is published. Windows shows SmartScreen → More info →
 Run anyway.
 
-A full release is four files, and all four build from macOS. The Windows ones need Rosetta on an
+The macOS and Windows files, four in all, build from macOS; the Linux ones build on a Linux host
+(`npm run package -- --linux`). The Windows ones need Rosetta on an
 Apple Silicon Mac, because electron-builder stamps the version into the `.exe` through an x86 Wine
 it fetches itself (`softwareupdate --install-rosetta`). Both Windows targets are listed in
 `electron-builder.yml`, so one command always builds the installer **and** the portable `.exe` —
@@ -351,17 +402,20 @@ never build just one of them, a release is both. The order of operations around 
 version, tag, smoke test, checksums, notes, the GitHub release — is in
 [docs/RELEASING.md](docs/RELEASING.md).
 
-| Artifact                    | Built by                   | For                              |
-| --------------------------- | -------------------------- | -------------------------------- |
-| `magiceth-<v>-arm64.dmg`    | `npm run package -- --mac` | macOS, Apple Silicon             |
-| `magiceth-<v>.dmg`          | `npm run package -- --mac` | macOS, Intel                     |
-| `magiceth Setup <v>.exe`    | `npm run package -- --win` | Windows installer, x64 + arm64   |
-| `magiceth-<v>-portable.exe` | `npm run package -- --win` | Windows, runs without installing |
+| Artifact                    | Built by                     | For                                                    |
+| --------------------------- | ---------------------------- | ------------------------------------------------------ |
+| `magiceth-<v>-arm64.dmg`    | `npm run package -- --mac`   | macOS, Apple Silicon                                   |
+| `magiceth-<v>.dmg`          | `npm run package -- --mac`   | macOS, Intel                                           |
+| `magiceth Setup <v>.exe`    | `npm run package -- --win`   | Windows installer, x64 + arm64                         |
+| `magiceth-<v>-portable.exe` | `npm run package -- --win`   | Windows, runs without installing                       |
+| `magiceth_<v>_amd64.deb`    | `npm run package -- --linux` | Linux x64: Ubuntu 24.04 and relatives                  |
+| `magiceth_<v>_arm64.deb`    | `npm run package -- --linux` | Linux arm64                                            |
+| `magiceth-<v>.AppImage`     | `npm run package -- --linux` | Linux x64 (`-arm64` too), distributions without `.deb` |
 
-No Linux binary is published. The AppImage target exists in `electron-builder.yml`; on a Linux
-host, `npm ci && npm run build && npx electron-builder --linux AppImage` builds one. **No part of
-the Linux path has been run on real hardware** — see [docs/BACKLOG.md](docs/BACKLOG.md) — so treat
-it as a build-from-source preview and say what you find.
+The `.deb` is the one to install on Ubuntu 24.04, for the reasons spelled out in
+`electron-builder.yml`. **The Linux path is being verified on real hardware now**: the procedure and
+its findings are in [LINUX-TEST.md](LINUX-TEST.md), and [docs/BACKLOG.md](docs/BACKLOG.md) lists
+what is still open — so say what you find.
 
 ## How it works
 

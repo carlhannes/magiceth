@@ -29,6 +29,61 @@ focus; extend the confirm keypress to dongles as well; or leave it and document 
 The confirmation is cleared by any other keypress and never by a timer, because self-clearing
 notices are their own open question further down this file.
 
+By touch the gate is closed: a tap on `M`, `U` or `Enter apply` asks first on a dongle too, and
+the answer is a separate button in the notice. Two touch-specific holes are closed: a tap on a profile row
+only selects it (applying takes `Enter` or the number), and a confirmation ignores auto-repeat and a
+second press within 0.4 s. A tap on the selected row of a plugin's list is still `Enter`, so the
+UniFi plugin starts an adoption session on a second tap.
+
+Related, found while making rows tappable: a tap on an adapter chip is sent as arrow presses, and
+each arrow re-runs the diagnostics, so on a machine with four or more ports two `runDiag` calls can
+be in flight at once and the last to _finish_ wins — the same race a held `↓` key has always had.
+Not seen on real hardware; a machine with that many ports has not been met.
+
+## Touch: what is still open
+
+The touch layout is sized for a 10" screen held in the hand (48 px targets, a fixed navigation pad,
+icons by touch, a maximized window on a small work area), and nothing of it has met a real touch
+screen: every check so far drove a hidden window on a Mac with synthetic pointer events. Whether
+the pad sits where a thumb wants it, and whether the 10 px drift and 0.8 s hold limits of a tap
+suit a real finger (`gesture.ts`), are the first things to watch. LINUX-TEST.md section 6 is the device check. Open after that:
+
+- **The on-screen keyboard does not open for a field on Electron 45.** Read from source on
+  2026-12-18: Chromium 156 never sends GNOME the show request for text-input-v3, and Chromium 160
+  (Electron 46, in beta then) does. Until then a form on a tablet with no keyboard needs GNOME's
+  Screen Keyboard accessibility setting or a swipe up from the bottom edge. Needs a decision:
+  move to Electron 46 once stable, or draw a keypad of our own for the address fields.
+- **Nothing says an action is running.** During a MAC roll (about 2.5 s) only the topbar spinner
+  moves and the legend looks live; a tap on it is dropped without a word. A notice naming the
+  action, and a dimmed legend while `busy`, would say so.
+- **Configure's search has no field.** "type to search" reads keys on the document, so there is
+  nothing to tap and no on-screen keyboard; with two plugins it barely matters.
+- **A long recording is stopped by one tap.** `Esc` and `Tab` end a Wi-Fi recording or a port
+  survey at once, and the pad sits where the hands hold a tablet. Configure already asks before
+  leaving a running plugin (`LEAVE_EXPLAINER`); the same question would fit here.
+- **A risky key's divider can stand alone** in the one-line key row of a wide window when it wraps;
+  the tile layouts drop the divider and keep the amber edge.
+- **A question pushes the screen down.** The notice is part of the flow, so a question moves the
+  chips and rows by a line or two. A tap aimed just then lifts on something else and is dropped
+  (the same-target rule), so nothing wrong fires, but it is a lost tap; overlaying the notice
+  would keep things still.
+- **A form spends the pad on two keys.** While editing only `Esc cancel` and `Enter save` are live;
+  upright that is about 200 px for two buttons. Swapping the pad for two wide buttons would break
+  "the same seven keys everywhere", so it is a deliberate call, not made yet.
+- **The start screen's pad is mostly dimmed.** ↑↓ and `Enter` could pick a card, as in every list.
+- **A form's own buttons and a plugin's keys are outside the deliberate-press rule.** A finger resting
+  1.2 s on the form's Save still saves when it lifts (it is a plain button), and two quick taps on a
+  plugin's `D` delete (the plugin asks for the second press, and a second tap is one). Routing the
+  form's buttons through the press handler and holding a plugin's confirmation to the same 0.4 s as
+  the app's own would close both.
+- **Risky keys can sit beside the pad.** In the tile layouts the last tiles (`roll MAC`, `undo`) end
+  up next to `Esc` and `Tab`. Nothing fires by mistake (a tap asks first), but a gap row before the
+  pad, or the risky tiles first, would keep them out of the thumb's way.
+- **`GLYPH`/`WORD` in plugin-view.ts is roughly the inverse of `KEY_NAMES` in view.ts**, the same
+  rule kept in two places.
+- **Opening the profile panel with no profiles** divides by zero in the arrow handlers (`% 0` is
+  `NaN`); harmless while DHCP is always the first profile.
+
 ## Configure mode: verified on macOS, open elsewhere
 
 On 2026-10-28 a factory-default USW-Flex-Mini was adopted end to end through the plugin on macOS
@@ -85,12 +140,13 @@ is still open:
 - **Linux is implemented but has not been run on hardware; Windows has run on one machine.** Every
   claim they rest on, and what to measure first, is listed in [WIFI-FINDINGS.md](WIFI-FINDINGS.md).
   Until then the `iw` fixture in `test/iw.test.ts` and the Windows entries in
-  `test/wifi-helper.test.ts` are documented format rather than captures. Monitor mode (`tcpdump -I`) was considered and
-  rejected for Linux: it needs root, drops the association the machine is using, hears one channel
-  at a time, and adds nothing the screens show — client counts and load come from BSS Load, which
-  `iw` already prints. Per-client visibility would be a different feature.
-- **Linux without NetworkManager asks for a password.** Triggering a sweep needs `CAP_NET_ADMIN`, so
-  the fallback is one `pkexec` prompt for a loop that scans every few seconds until a stop file, a
+  `test/wifi-helper.test.ts` are documented format rather than captures. Listening (monitor mode) on Linux is built for
+  the AX201 — see below — and the same goes for it: nothing has run on the card, and
+  `test/iw.test.ts`'s `iw phy info` is documented format. It disconnects Wi-Fi and needs root, which
+  is why it is a separate key; scanning stays the default and never disconnects.
+- **Linux without NetworkManager asks for a password** — unless the start screen's admin rule is
+  installed, in which case the loop runs through `sudo -n` and asks nothing. Triggering a sweep
+  needs `CAP_NET_ADMIN`, so the fallback is one prompt for a loop that scans every few seconds until a stop file, a
   3600 s cap, or five idle minutes. Those two numbers are guesses at what feels right: too short and
   a once-scan a minute after the last one prompts again, too long and the radio stays off-channel
   for nothing. `iwctl` (iwd) and `wpa_cli` could trigger without root on some systems and were left
@@ -113,6 +169,24 @@ is still open:
   access point, and the Windows API reports none; the Noise row is simply absent there.
 - **No 6 GHz width on Linux.** The HE Operation element's 6 GHz information is decoded from bytes
   (macOS, Windows) but not yet from `iw`'s text, whose format for it has not been seen.
+- **Listening: what is left.** Per-device views (stations per access point, devices looking for a
+  network) were deliberately not built: nothing stores a client's address (see SECURITY.md). Airtime
+  from rate and length (the radiotap HE/VHT/MCS fields are skipped; the app reads only the first six
+  radiotap fields) instead of frames per second; 160 MHz pin where the card allows; a macOS source
+  (`tcpdump -I` plus a channel switch from the helper); a stations CSV (not built on purpose);
+  evil-twin hints (same SSID, different security or maker) which need no monitor mode and belong in
+  `groupBySsid`; the kernel regression bugzilla 217051 on 5 GHz; and the fallback of switching the
+  station itself to monitor (`iw dev <if> set type monitor`) if the AX201 will not take a second
+  interface next to it. `shared/mac.ts` and `wifi-model.ts` each have an `isLocallyAdministered` — one
+  should go before a second caller appears.
+- **Listening after the app crashes.** A quit writes the stop file and the script restores within a
+  dwell, but an app that dies without quitting leaves its script running until the 15-minute cap,
+  with Wi-Fi down. The next session removes that session's files (its pid is gone) and starts a
+  second script beside it, and the two fight over `magicmon0`. Writing the dead session's stop file
+  and waiting for its journal to go quiet before starting would end it cleanly.
+- **A beacon longer than the capture length reads low.** With `-s 1024` a beacon is cut only past
+  about a kilobyte; when it is, the elements after the cut are missing, so its Wi-Fi generation and
+  width can read lower than they are until a complete frame of the same access point is heard.
 - **Only Linux can tell WEP from open.** The elements alone cannot; `iw` prints the Privacy
   capability bit, the other two helpers do not pass it on.
 - **Two Ethernet screenshots are from v0.2.0.** `docs/shots/screenshot.png` and
@@ -121,6 +195,8 @@ is still open:
   into a port with no DHCP server for the first, and a trunk plus an admin capture for the second.
   The chipset and profile shots have the same problem _and_ the chipset one was captured
   mid-scroll, so its heading is cut off — those two only need a dongle plugged into USB, no cable.
+  Every shot also predates the legend becoming buttons, so their footers look different from the
+  app's.
 - **Radio de-duplication is a heuristic.** Per-channel client totals treat two access points as
   one radio when they advertise the same station count and their BSSIDs differ in at most two
   octets. It is right on every case in the captures taken so far, but it will merge two genuine
@@ -239,15 +315,19 @@ development machine. What is still open:
 - **A Mac where the user deleted a port's network service** will not list that built-in port, since
   the service list is half the rule. Dongles are unaffected — they are found through `ioreg`.
 
-## Linux: static profiles silently drop DNS
+## Linux profiles: NetworkManager path unverified, the bare path still drops DNS
 
-`linuxProfileScript` (`src/main/platform/linux.ts`) applies the address and default route for a
-static profile but never touches DNS, so a profile created with DNS servers applies without them
-and the user gets no warning. macOS applies all of them via `networksetup -setdnsservers`.
+On an Ethernet port NetworkManager manages, a profile is now a NetworkManager connection
+(`nmProfileScript`, `src/main/platform/nm.ts`) with the DNS servers in `ipv4.dns`, which closes the
+DNS gap there — on paper. Nothing of it has run on hardware: the `nmcli connection add save no`
+form, whether `connection.autoconnect-priority` really brings the profile back on a replug, how
+long `connection up` takes on a port without DHCP, and whether NetworkManager leaves a MAC set
+with `ip link` alone (`cloned-mac-address=preserve` is the default, but a distribution can change
+it). LINUX-TEST.md step 3 covers each.
 
-Open because there is no single right way to do it on Linux: `/etc/resolv.conf` may be a symlink
-managed by `systemd-resolved`, NetworkManager may own the connection, or the file may be plain.
-Needs a decision on which to support, and hardware to verify on.
+On a port nobody manages, `linuxProfileScript` still applies the address and default route and
+never touches DNS: `/etc/resolv.conf` may be a symlink managed by `systemd-resolved` or a plain
+file, and there is no single right way. Low impact now that desktops take the other path.
 
 ## Windows: only the first DNS server is applied
 
@@ -282,6 +362,23 @@ carries `"protocol": "dhcp"` as a second signal.
   test the app, and `npm audit` flags all three (dev-time only; nothing of theirs ships). Moving on
   means electron-vite 6 with vite 6–8 and vitest 5, and the bundle check in
   `electron.vite.config.ts` has to be re-verified against whichever bundler that brings.
+
+## The start screen's setup card: edges
+
+- **Windows has no row for the port survey yet.** It would be Wireshark + Npcap through `winget`
+  (`WiresharkFoundation.Wireshark`, and Npcap interactively — the free Npcap cannot be installed
+  silently, only the OEM build can), and it waits for a Windows port survey (tshark) to exist at all.
+- **The admin rule assumes Ubuntu's sudo defaults**: `requiretty` off and `secure_path` with the
+  sbin directories. A hardened sudoers makes the `sudo -n` probe fail, the app silently stays on
+  `pkexec`, and the row keeps showing as not done; the detail text should then say the rule is
+  installed but refused, which needs the probe to tell the two apart.
+- **tcpdump under AppArmor on Ubuntu is unverified with the new file handling.** Root's shell
+  creates the output file in the user's scratch directory and tcpdump, which drops to its own user,
+  writes through the inherited descriptor. If AppArmor denies that, `journalctl -k -g apparmor`
+  says so and `tcpdump … | cat >> file` is the fallback. LINUX-TEST.md step 3.5 checks it.
+- **Linux builds have not been built on a Linux host or installed on one yet.** Whether
+  `npm run package -- --linux` works from macOS (electron-builder's darwin `fpm`) is also
+  unverified; LINUX-TEST.md says to build on the laptop if it does not.
 
 ## Notices never clear on their own
 

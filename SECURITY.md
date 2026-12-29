@@ -18,10 +18,35 @@ Only the latest released version receives security updates (the project is in an
 - **Runs OS commands injection-safely.** Everything goes through `execFile` with arguments as an
   array (no shell), so input can't be interpreted as commands. See `src/main/util/run-command.ts`.
 - **Least privilege.** The app and all read-only diagnostics run unprivileged. Only packet capture
-  (LLDP/CDP), adapter changes (MAC/IP), the Linux Wi-Fi scan loop on a machine without
-  NetworkManager, and the opt-in Windows Location fix (`O`) are elevated, and then **per action**
+  (LLDP/CDP), adapter changes (MAC/IP), listening to the air on Linux, the Linux Wi-Fi scan loop on
+  a machine without NetworkManager, and the opt-in Windows Location fix (`O`) are elevated, and then **per action**
   via the OS's own prompt (macOS password / Linux `pkexec` / Windows UAC). The entire app never
   needs to run as admin.
+- **Linux can be told to stop asking — and that means root.** The start screen offers, on Linux
+  only and after a confirming press (`A`), to install one rule in `/etc/sudoers.d` that lets your
+  user run one root-owned helper, `/usr/local/libexec/magiceth-elevate`, without a password; from
+  then on the elevated scripts go through `sudo -n` and that helper instead of `pkexec`. Be clear
+  about what that is: the helper runs whatever script it is handed, so the rule is passwordless
+  root for that account through that path — as powerful as `NOPASSWD: ALL` — for magiceth and for
+  anything else running as you, a plugin in `Documents/magiceth/plugins` included. It is meant for
+  a dedicated field laptop and nothing else; `sudo` logs every call to the journal; and one command
+  undoes it: `sudo rm /etc/sudoers.d/magiceth-<user> /usr/local/libexec/magiceth-elevate`. Without
+  the rule nothing changes: every action asks, as before.
+- **Listening disconnects Wi-Fi, and what it reads is limited.** On Linux, `M` in Wi-Fi mode
+  (after a confirming press) runs one elevated script that puts the Wi-Fi card aside, adds a
+  monitor interface and captures frames until you stop; the same script puts everything back on
+  every way out (stop, quit, a signal, its own time and size caps), and a copy of what it ran
+  is in the sudo log. Nothing is transmitted. The app reads the radio header and the 802.11 header
+  of each frame, the elements of beacons and probe responses (access points announce those to
+  everyone), and the BSSID of deauthentications, disassociations and data frames, which is an access
+  point's own address; it does not read the payload of any frame or the address of any station, and
+  keeps no per-device record. The capture is a temporary file in `/tmp/magiceth-<uid>` (mode 0700)
+  that holds whatever the radio heard, other people's frames included; it is deleted the moment you
+  stop, and anything left by a crash is deleted at the next start. Listening where you are not
+  allowed to is your responsibility, not the app's.
+- **The start screen can install tools.** Where `tcpdump`, `iw` or `curl` are missing it says so and
+  offers (`K`) to run the system's package manager for them — one elevated command, only on that
+  keypress, only for those packages.
 - **A Configure-mode session holds an address on the port.** One prompt adds an extra address to
   the selected port and removes it when the session ends, through the same elevated script, so the
   port's own configuration is never touched and the removal happens even if the app has gone. The
@@ -42,7 +67,8 @@ Only the latest released version receives security updates (the project is in an
   dies with a session open.
 - **Plugins run with the app's privileges.** A plugin in `Documents/magiceth/plugins` is plain
   Node code loaded into the main process when — and only when — you open it from the Configure
-  chooser; until then the app reads its `package.json` and nothing else. Treat the folder like a
+  chooser; until then the app reads its `package.json` and nothing else. On a Linux machine with
+  the admin rule above, those privileges include passwordless root. Treat the folder like a
   place you put programs: anything that can write there (including a cloud sync of your Documents)
   can put code there, and the chooser shows every plugin's origin — `built in`, or the folder it
   was found in — and its author before you open it.

@@ -9,17 +9,20 @@ import type { Adapter } from '../../shared/types'
 import type { Block, PluginManifest, PluginScreen } from '../../shared/plugin'
 import { pickSelected } from '../../shared/adapter'
 import { escapeHtml } from './view'
+import type { Hint } from './view'
 import {
   app,
   confirmStep,
   consumePending,
+  FORM_FOOTER,
+  saveFormFromKey,
   renderShell,
   requestRender,
   setMode,
   setNotice,
   setRenderSuspended
 } from './shell'
-import { renderBlocks } from './plugin-view'
+import { pluginHints, renderBlocks } from './plugin-view'
 
 type FormBlock = Extract<Block, { kind: 'form' }>
 
@@ -46,11 +49,13 @@ function portLine(): string {
     return `<div class="selector"><span class="selector-hint">waiting for a port…</span></div>`
   const chips = adapters
     .map((d, i) => {
-      const name = `${d.device} · ${d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'}`
-      return `<span class="chip${i === selected ? ' active' : ''}">${escapeHtml(name)}</span>`
+      const model = d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'
+      return `<span class="chip${i === selected ? ' active' : ''}" data-key="${escapeHtml(d.device)}">${escapeHtml(d.device)}<span class="chip-model">&nbsp;· ${escapeHtml(model)}</span></span>`
     })
     .join('')
-  return `<div class="selector">${chips}<span class="selector-hint">← → port</span></div>`
+  // `data-step` tells a tap on a chip which keys walk this strip (main.ts); the others use ↑↓. The
+  // keys themselves are the pad's ← →.
+  return `<div class="selector" data-step="ArrowLeft ArrowRight">${chips}</div>`
 }
 
 /** The plugins the chooser shows: all of them, or those matching what was typed. */
@@ -71,7 +76,7 @@ function pluginRows(list: PluginManifest[]): string {
       const where = m.origin === 'user' ? ` · ${m.dir}` : ''
       const by = m.author ? ` · by ${m.author}` : ''
       const pill = m.origin === 'built-in' ? '<span class="pill">built in</span>' : ''
-      return `<li class="profile${i === pluginSel ? ' sel' : ''}${m.problem ? ' muted' : ''}">
+      return `<li class="profile${i === pluginSel ? ' sel' : ''}${m.problem ? ' muted' : ''}" data-key="${escapeHtml(m.id)}">
         <span class="pi">${i + 1}</span>
         <span class="pn">${escapeHtml(m.title)}${pill}<br><span class="sub-line">${escapeHtml(sub + where + by)}</span></span>
         <span class="pd">${escapeHtml(m.version)}</span>
@@ -91,7 +96,15 @@ function renderChooser(): string {
     key: 'configure:chooser',
     busy: activating,
     status: portLine(),
-    footer: `<b>↑↓</b> select · <b>Enter</b> open · <b>←→</b> port · type to search · <b>Esc</b> back · <b>Tab</b> ethernet`,
+    footer: [
+      { keys: ['ArrowUp', 'ArrowDown'], label: 'select' },
+      { keys: ['Enter'], label: 'open' },
+      { keys: ['ArrowLeft', 'ArrowRight'], label: 'port' },
+      { keys: [], label: 'type to search' },
+      ...(pluginFilter ? [{ keys: ['Backspace'], label: 'erase', icon: 'close' as const }] : []),
+      { keys: ['Escape'], label: pluginFilter ? 'clear' : 'back' },
+      { keys: ['Tab'], label: 'ethernet' }
+    ],
     body: `<section class="panel-card">
       ${search}
       <ul class="profiles">${pluginRows(list)}</ul>
@@ -108,13 +121,16 @@ function statusLine(s: PluginScreen): string {
 }
 
 function renderActive(s: PluginScreen): string {
-  const keys = s.view.keys.map((k) => `<b>${escapeHtml(k.key)}</b> ${escapeHtml(k.label)}`)
-  keys.push('<b>Esc</b> leave')
+  const keys: Hint[] = [
+    ...pluginHints(s.view.keys),
+    { keys: ['Escape'], label: 'leave' },
+    { keys: ['Tab'], label: 'ethernet' }
+  ]
   return renderShell({
     key: `configure:${s.pluginId}`,
     busy: s.view.busy,
     status: statusLine(s),
-    footer: keys.join(' · '),
+    footer: keys,
     body: `<section class="panel-card">${renderBlocks(s.view.blocks)}</section>`
   })
 }
@@ -139,7 +155,7 @@ function drawForm(s: PluginScreen, block: FormBlock): void {
   app.innerHTML = renderShell({
     key: `configure:${s.pluginId}:form:${block.id}`,
     status: statusLine(s),
-    footer: 'Fill in with the mouse · <b>Esc</b> cancels',
+    footer: FORM_FOOTER,
     body: `<section class="editor">
       <div class="section-title">${escapeHtml(block.title)}</div>
       ${fields}
@@ -150,12 +166,18 @@ function drawForm(s: PluginScreen, block: FormBlock): void {
       </div>
     </section>`
   })
+  // One submit at a time: a double tap on Save must not reach the plugin twice.
+  let sending = false
   const submit = (): void => {
+    if (sending) return
     const values: Record<string, string> = {}
     for (const input of app.querySelectorAll<HTMLInputElement>('input[data-key]')) {
       values[input.dataset.key ?? ''] = input.value
     }
-    void window.api.submitPluginForm(block.id, values)
+    sending = true
+    void window.api.submitPluginForm(block.id, values).finally(() => {
+      sending = false
+    })
   }
   ;(document.getElementById('f-save') as HTMLElement).addEventListener('click', submit)
   ;(document.getElementById('f-cancel') as HTMLElement).addEventListener('click', () =>
@@ -292,7 +314,7 @@ export function handleConfigureKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
       cancelForm()
       e.preventDefault()
-    }
+    } else saveFormFromKey(e)
     return
   }
   const pending = consumePending()

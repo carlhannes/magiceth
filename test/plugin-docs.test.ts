@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLUGIN_API } from '../src/shared/plugin'
+import { ICONS } from '../src/renderer/src/icons'
 
 // docs/PLUGINS.md is the plugin API's reference and embeds src/shared/plugin.ts verbatim. The two
 // are kept identical here, so the page cannot drift from the contract it documents, and the api
@@ -26,6 +27,10 @@ function embedded(): string {
 describe('docs/PLUGINS.md', () => {
   it('embeds src/shared/plugin.ts verbatim', () => {
     expect(embedded().trim()).toBe(source.trim())
+  })
+
+  it('lists every icon name a plugin may use', () => {
+    for (const name of Object.keys(ICONS)) expect(doc).toContain(`\`${name}\``)
   })
 
   it('shows the api number the app checks for', () => {

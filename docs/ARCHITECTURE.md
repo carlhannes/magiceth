@@ -29,13 +29,16 @@ src/
   main/
     index.ts               # app lifecycle, windows, IPC registration, hotplug poll
     util/run-command.ts    # run()/runJson() — shared command helper (execFile, no shell)
-    privilege.ts           # elevation: runElevatedShell/runElevatedPlan (osascript/pkexec/UAC)
+    util/tools.ts          # toolPath(): is a tool installed — a PATH lookup, never a probe run
+    util/scratch.ts        # the per-user scratch directory the elevated scripts write into
+    privilege.ts           # elevation: runElevatedShell/runElevatedPlan (osascript / sudo -n or pkexec / UAC), the Linux admin rule
     platform/
       index.ts             # PlatformOps interface + getPlatform()
       darwin.ts            # macOS implementation (+ pure parsers)
       linux.ts             # Linux implementation (+ pure parsers)
       win32.ts             # Windows implementation (+ pure parsers)
-      iw.ts                # pure: `iw scan dump` text → beacon facts (Linux), the elevated scan loop
+      iw.ts                # pure: `iw scan dump` text → beacon facts (Linux), the elevated scan loop, and the listening script
+      nm.ts                # pure: NetworkManager's view of a port, and a profile applied through it (Linux)
       wifi-helper.ts       # pure: the JSON both Wi-Fi helpers (macOS, Windows) print
     capabilities/
       adapters.ts          # dongle list + chipset lookup
@@ -46,6 +49,8 @@ src/
       reconfig.ts          # MAC rolling + profile application + undo
       profiles.ts          # fs/electron glue for profile storage
       profiles-core.ts     # pure profile operations (upsert/remove/…)
+      setup.ts             # the start screen's setup card: missing tools, the Linux admin rule, installing them
+      setup-core.ts        # pure: which package manager, and the unattended install command
     plugins/
       loader.ts            # Configure mode: find plugin folders, run at most one, forward keys, unload
       manifest.ts          # pure: a plugin folder's package.json → PluginManifest
@@ -60,6 +65,13 @@ src/
     util/app-paths.ts      # the Documents/magiceth folder, shared by recordings and user plugins
       wifiscan.ts          # WLAN mode: the active scan + recording loop; the OS half is in platform/
       wifi-model.ts        # pure: group APs by SSID, fold into tracks, channel load and blocks
+      monitor/             # listening to the air (Linux): everything between the capture file and the sightings
+        pcap.ts            # pure: an incrementally fed pcap byte stream → records
+        radiotap.ts        # pure: the radio's header on each frame: frequency, signal, check-sequence flags
+        dot11.ts           # pure: one frame → what is kept (beacons, deauths, a data frame's AP and retry flag)
+        plan.ts            # pure: which channels to visit, and where to hold the radio for one access point
+        model.ts           # pure: frames → sightings, air per channel and per AP; the hop journal's dwell counts
+        session.ts         # one session: the elevated script, the two files it writes, the stop file (no Electron)
       ie80211.ts           # pure: decode 802.11 beacon information elements
       oui.ts               # pure: who made this radio, from the IEEE registries
       recordings.ts        # fs/electron glue for saved recordings (+ reveal in the file manager)
@@ -69,12 +81,15 @@ src/
   preload/index.ts
   renderer/
     index.html
-    src/main.ts            # entry: mounts, dispatches render + keys by mode
+    src/main.ts            # entry: mounts, dispatches render + keys by mode, turns presses into keys
+    src/gesture.ts         # pure: when a press on a button or row counts as meant
+    src/icons.ts           # the key buttons' icons (Lucide path data, ISC) by the app's own names
     src/shell.ts           # mode chooser, notice bar, pending confirmations, render hook
-    src/view.ts            # pure formatters shared by every mode (row, clock, escapeHtml…)
+    src/view.ts            # pure formatters shared by every mode (row, clock, escapeHtml…), the key legend and pad
     src/ethernet.ts        # Ethernet mode: the port dashboard + profile editor
     src/wlan.ts            # WLAN mode: network list, AP list, AP detail, recording
     src/configure.ts       # Configure mode: the plugin chooser and the active plugin's screen
+    src/setup.ts           # the start screen's setup card and its two keys
     src/plugin-view.ts     # pure: a plugin's view blocks → HTML
     src/styles.css
     src/env.d.ts
@@ -98,17 +113,19 @@ Each capability is a platform-independent interface in `capabilities/` that dele
 (arguments as an array, **no shell**) — which makes quoting/injection a non-issue — with a
 timeout and `windowsHide`.
 
-| Module                       | Privileges  | What it does                                                                                                  |
-| ---------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------- |
-| `adapters`                   | None        | Enumerates the ports worth showing, dongles first; looks up chipsets via `chipsets.json`.                     |
-| `diagnostics` → `probe`      | None        | Reads netinfo and runs gateway/internet ping + DNS test in parallel.                                          |
-| `survey`                     | Root/admin  | Port survey: runs `tcpdump` until stopped, tallying 802.1Q VLANs and LLDP/CDP. Optional; degrades gracefully. |
-| `speedtest`                  | None        | Throughput both ways, bound to the dongle. Manual only — it moves real traffic. Degrades gracefully.          |
-| `reconfig`                   | Root/admin  | Rolls MAC, applies DHCP/static profile, undoes.                                                               |
-| `profiles` / `profiles-core` | None        | Reads/writes profile JSON; pure CRUD operations.                                                              |
-| `wifiscan` → `ie80211`       | Location\*  | WLAN mode. Asks the platform for a sweep, decodes beacons, accumulates a recording. All three OSes.           |
-| `recordings` / `-core`       | None        | Writes a recording to CSV in Documents, reads it back, reveals it in the file manager.                        |
-| `plugins` → `dhcp`           | Root/admin† | Configure mode. Loads one plugin at a time; the host's DHCP server needs an address held on the port.         |
+| Module                       | Privileges  | What it does                                                                                                                        |
+| ---------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `adapters`                   | None        | Enumerates the ports worth showing, dongles first; looks up chipsets via `chipsets.json`.                                           |
+| `diagnostics` → `probe`      | None        | Reads netinfo and runs gateway/internet ping + DNS test in parallel.                                                                |
+| `survey`                     | Root/admin  | Port survey: runs `tcpdump` until stopped, tallying 802.1Q VLANs and LLDP/CDP. Optional; degrades gracefully.                       |
+| `speedtest`                  | None        | Throughput both ways, bound to the dongle. Manual only — it moves real traffic. Degrades gracefully.                                |
+| `reconfig`                   | Root/admin  | Rolls MAC, applies DHCP/static profile, undoes.                                                                                     |
+| `profiles` / `profiles-core` | None        | Reads/writes profile JSON; pure CRUD operations.                                                                                    |
+| `setup` / `setup-core`       | Root/admin‡ | The start screen's card: which tools are missing, the Linux admin rule; installs them on a keypress through the elevated path.      |
+| `wifiscan` → `ie80211`       | Location\*  | WLAN mode. Asks the platform for a sweep, decodes beacons, accumulates a recording. All three OSes.                                 |
+| `wifiscan` → `monitor`       | Root/admin§ | Listening (`M`, Linux): the same sightings from a monitor capture, plus measured air per channel. Replaces the sweep while it runs. |
+| `recordings` / `-core`       | None        | Writes a recording to CSV in Documents, reads it back, reveals it in the file manager.                                              |
+| `plugins` → `dhcp`           | Root/admin† | Configure mode. Loads one plugin at a time; the host's DHCP server needs an address held on the port.                               |
 
 \* Location consent on macOS and Windows; nothing on Linux with NetworkManager, one `pkexec`
 prompt without it. See [reading the air](#reading-the-air-on-each-os).
@@ -116,6 +133,11 @@ prompt without it. See [reading the air](#reading-the-air-on-each-os).
 † One prompt per session, for the address hold, which on macOS also shares the laptop's internet
 with the link; the DHCP server and discovery run unprivileged. See
 [Configure mode](#configure-mode-plugins).
+
+‡ Only when `K` or `A` is pressed; the checks themselves are PATH lookups.
+
+§ One prompt per session (none with the admin rule); the script puts the Wi-Fi back on every way
+out. See [reading the air](#reading-the-air-on-each-os).
 
 ## Platform layer (`PlatformOps`)
 
@@ -134,6 +156,8 @@ interface PlatformOps {
   scanWifi(device): Promise<WifiScanOutcome> // one sweep of the air, decoded to beacon facts
   requestWifiAccess(): void // raise the OS's consent dialog/page; no-op on Linux
   endWifiSession(): void // stop anything long-lived (the Linux elevated loop)
+  monitorSupport?(device): Promise<MonitorSupport | undefined> // can this card listen, and on what (Linux only)
+  buildMonitorPlan?(spec): ElevatedPlan // the elevated listening session
 }
 ```
 
@@ -148,16 +172,25 @@ the Wi-Fi helper `.app`; Linux `ip -j`/`udevadm`/sysfs/`resolvectl` and `iw`/`nm
 `Get-NetAdapter`/`Get-NetIPAddress`/`netsh` (via `powershell ... | ConvertTo-Json`) and the Wi-Fi
 helper `.ps1`. JSON output is preferred where available to avoid brittle text parsing.
 
+A profile on Linux has two scripts behind it. On an Ethernet port NetworkManager manages (asked
+with `nmcli device show` before the prompt) it is a NetworkManager connection of the app's own —
+in memory, named after the port, replaced whole on every apply, first in line for autoconnect —
+because raw `ip` commands on such a port are undone within seconds and `dhclient` is not on a
+modern desktop at all. A port nobody manages gets `ip addr`/`dhclient` as before. Both are pure
+builders in `platform/nm.ts` and `platform/linux.ts`, and neither has run on hardware yet.
+
 ## IPC contract
 
 The preload exposes `window.api` per `MagicethApi` (`src/shared/types.ts`). Channels:
 
-- **Reads:** `adapters:list`, `diagnostics:run`, `profiles:list`
+- **Reads:** `adapters:list`, `diagnostics:run`, `profiles:list`, `setup:status`
+- **Setup (privileged, on a keypress):** `setup:install`
 - **Writes (profiles, unprivileged):** `profiles:save`, `profiles:saveCurrent`, `profiles:delete`
 - **Privileged:** `reconfig:rollMac`, `reconfig:applyProfile`, `reconfig:undo`
 - **Long-running (privileged):** `survey:start`, `survey:stop`
 - **Long-running (unprivileged):** `speedtest:start`, `speedtest:stop`
 - **Long-running (unprivileged):** `wifi:start`, `wifi:stop`
+- **Long-running (privileged):** `wifi:monitor:start`, `wifi:monitor:stop`, `wifi:monitor:pin`
 - **Saved recordings:** `recordings:list`, `recordings:read`, `recordings:reveal`
 - **Windows Location fix (privileged, opt-in):** `wifi:enableAccess`
 - **Plugins:** `plugins:list` (manifests only), `plugins:activate`, `plugins:deactivate`, `plugins:key`, `plugins:submit`
@@ -184,8 +217,31 @@ Least privilege: the app and all read-only diagnostics run unprivileged. Only `s
 **per action** via `src/main/privilege.ts`:
 
 - **macOS:** `osascript -e 'do shell script "…" with administrator privileges'`
-- **Linux:** `pkexec`
+- **Linux:** `pkexec`, or `sudo -n` through the helper below once the admin rule is installed
 - **Windows:** `Start-Process -Verb RunAs` (UAC), with `-EncodedCommand` (base64/UTF-16LE) to avoid quoting issues
+
+On Linux the prompt can be made to go away for good, which is what a dedicated field laptop wants:
+the start screen's `A` installs, through one `pkexec` prompt, a rule in `/etc/sudoers.d` allowing
+this user to run one root-owned helper (`/usr/local/libexec/magiceth-elevate`, which `exec`s
+`sh -c` on its argument) without a password. `runElevatedShell` probes `sudo -n <helper> true` on
+every call (`linuxElevator()`, about ten milliseconds, no cache — the OS is the single source of
+truth) and uses `sudo -n` when it succeeds and `pkexec` otherwise; nothing else in the app knows
+which, and whether there is any way to elevate at all is `linuxCanElevate()`. The probe runs the
+helper rather than asking `sudo -l`, which says whether a command is permitted but not whether it
+needs a password. It is passwordless root for that account through that path, and SECURITY.md and
+the confirmation both say so. Two details the scripts rely on: the files root writes go into a per-user
+scratch directory (`util/scratch.ts`), because `fs.protected_regular` refuses root an `O_CREAT`
+open of someone else's file in sticky `/tmp`; and a refused prompt is recognised in one place,
+`elevationRefused()` — pkexec's exit 126/127, osascript's `(-128)`, UAC's "canceled", `sudo -n`'s "a
+password is required" — which is why every long-running elevated script ends in `true`: a script
+whose own last command is missing also exits 127.
+
+Listening is the one elevated script that changes what the machine is connected to, so it is the
+one with a `trap`: `restore` removes the monitor interface, brings the station up and hands it back
+to NetworkManager, and runs on every exit — a stop file, the time or size cap, `tcpdump` dying, a
+failed setup step, SIGINT/SIGTERM/SIGHUP. It is tested by running the generated script under `sh`
+and `dash` against stand-ins for `iw`, `ip`, `nmcli` and `tcpdump`; what a real card does is for
+`LINUX-TEST.md`.
 
 Wi-Fi scanning is the one read-only feature that can need elevation, and only on a Linux without
 NetworkManager: triggering a sweep needs `CAP_NET_ADMIN`, so one `pkexec` prompt starts a scan loop
@@ -230,6 +286,85 @@ open, `render()` becomes a **no-op** so that background events (hotplug/diagnost
 the input fields — field values are read from the DOM only on Save. The version is injected at
 build time (`__APP_VERSION__` via Vite `define`) and shown in the topbar.
 
+**A tap is a keypress.** The legend is data — `Hint[]` on `ModeView`, each entry the real
+`KeyboardEvent.key` values it stands for and a label, drawn by `renderHints` in `view.ts` — and
+every key in it is a button carrying its key value. The shell splits each screen's legend
+(`splitLegend`): the navigation keys — arrows, `Enter`, `Esc`, `Tab` — go to a pad of their own
+that is the same seven buttons in the same place on every screen (right edge in landscape, under
+the screen at the right when upright), a key the screen does not use dimmed and disabled rather
+than gone; the rest go to the row at the bottom, entries marked `risky` (roll MAC, undo, delete,
+listen, admin) last and set apart. Delegated pointer listeners in `main.ts` turn a press on such a
+button, on a mode card, or on the answer button beside a pending question into the same synthetic
+`keydown` that `scripts/ui-check.mjs` dispatches, so the modes' key handlers remain the only input
+handlers there are and touch cannot drift from the keyboard. A press counts when it lifts, and only
+when it was meant (`isDeliberatePress` in `gesture.ts`): the same target under the finger at both
+ends, less than 10 px of drift, and for touch less than 0.8 s down — a slide off a button, a scroll
+(the browser cancels the pointer) and a resting thumb do nothing. A click with no pointer behind it
+is a button activated from the keyboard or by assistive technology, and counts as a press. The
+mouse events a browser makes up after a tap (mousedown, mouseup, click) arrive after the tap has
+acted and often changed the screen, so for a moment after a touch press they are swallowed before
+anything sees them — with real touch events a tap on `N` otherwise focused the editor's first
+field. A tap on a list row or
+an adapter chip is translated into arrow presses from the selected row, the short way round since
+every list wraps, and a tap on the selected row is `Enter` — which is what lets a plugin's list,
+whose selection the plugin owns and the app cannot set, behave exactly like the app's own. Two
+exceptions are marked in the markup: a list with `data-tap="select"` (the profile panel, where
+`Enter` reconfigures the port) is never opened by a tap, and a chip marked `inert` (the ports while
+the profile panel has the arrow keys) is not a target at all. A plugin's legend names its keys as
+display text (`↑↓`, `Esc`, `N`); `pluginHints` maps those back to key values and leaves the rest
+(`any`) as text.
+
+A press in progress holds `render()` back, so the row it came down on is still under it when it
+lifts, and so does a finger dragging a list. That keeps the markup still but not the data: the WLAN lists re-sort on every push.
+So the app's rows carry a `data-key` (a network's name, a BSSID, a profile or plugin id), the press
+handler repaints first and finds the tapped row again by it, and the WLAN screen keeps its own
+selection on the same network and access point across pushes (`setResult` in `wlan.ts`) rather
+than on a position. A plugin's rows have no key; one replaced while the finger was down drops the
+tap rather than guess.
+
+The layout is sized for a finger on a 10" screen, and the same on a desktop: `--target` in
+`styles.css` (48 px) is the least height of every key, chip, row, field and button, and the content
+is at most 1240 px wide, pad included. On a work area at most 1366 px wide (`SMALL_SCREEN_WIDTH` in
+`src/main/index.ts`) the window starts maximized. Screen width is the test rather than touch
+support because Electron reports `Display.touchSupport` as `unknown` on Linux.
+
+**Key sizes and window shapes.** The keys come in three sizes, switched by a button in the topbar
+and kept in `localStorage` (`KeySize` in `shell.ts`, `data-size` on the root): large (48 px keys, a
+64 px pad), medium (40 px, 52 px) and small, a keyboard's legend in which the pad is folded back
+into the key row (`orderLegend`). A touch screen starts large, anything else small. The size sets
+a handful of CSS variables (`--target`, `--cap-h`, `--cap-w`, `--pad-key`); the window's shape
+chooses the arrangement by media queries alone: wide, the pad stands at the right edge; under
+900 px wide it sits under the screen with the key row beside it as a grid of tiles; under 600 px
+the tiles go above a pad of one row; a short wide window (an on-screen keyboard up) puts the tiles
+in a rail above the pad at the right; under 560 px high the pad shrinks. The keys keep their order
+in every arrangement. In a window too small for all of it the screen scrolls as a whole rather
+than drawing over itself; the window cannot be made smaller than 340×420 px. A form holds repaints
+back while it is open, so a size switched then changes the button's own text at once and the rest
+when the form closes.
+
+**Keep on top.** The topbar's other button asks the main process to keep the window above others
+(`setOnTop`, `BrowserWindow.setAlwaysOnTop`) and shows what the window is now. Under Wayland no
+protocol lets a window do that, so there the main process refuses and the notice names GNOME's own
+"Always on Top" in the window menu. The two topbar buttons are window settings, not keys: they
+carry `data-action` rather than `data-press` and appear in no legend.
+
+Each key button has two faces in one cell, a keycap and an icon (`icons.ts`, path data copied from
+Lucide under its ISC licence, by the app's own names) with the key as a small badge. CSS shows one
+from `data-input` on the root (`setInputMode` in `shell.ts`): `touch` after a touch or pen press,
+`keys` after a real keystroke outside a form field (an on-screen keyboard types into fields too),
+and `touch` at start where `navigator.maxTouchPoints` says there is a touch screen. The keycap text
+always takes its room, so the switch changes no button's size and moves nothing; the label is
+always shown.
+
+Confirmations (`confirmStep` in `shell.ts`) are answered by the next press of the same key, never
+by a timer. Two presses do not count as that answer: a held key's auto-repeat, and the same key
+again within `CONFIRM_FLOOR_MS` (0.4 s), which is a bounce or a double tap. Both are dropped at the
+top of the one `keydown` listener and leave the question up. By touch only the answer button in the
+notice bar answers, and a tap that comes inside the floor shakes the question; a tap on the key that asked shakes the question instead, since that key is
+still under the finger. A tap — by touch or pen; a mouse click is as deliberate as a key and acts like one — is also held
+to more than a key: `press()` raises `isTap()` around its dispatch, and the keys that reconfigure a port (`M`, `U`, applying a profile) ask first on a dongle
+when tapped, where a key on a keyboard acts at once.
+
 Below the diagnostics sit two sections that fill in over time rather than on request: the speed
 test (`T`) and the port survey (`C`). Both follow the same shape — a `start`/`stop` pair plus an
 `*:update` push, one module-level "active run" in main, and a renderer that keeps the last result
@@ -247,6 +382,11 @@ The app opens on a chooser: **Ethernet**, the wired port dashboard; **WLAN**, th
 and **Configure**, which uses the port to set a device up through a plugin. `Tab` cycles through
 them and `Esc` steps back out. They are separate because they answer different questions, and
 mixing them on one screen would cost the at-a-glance readability the whole tool is built around.
+
+Under the three cards the chooser shows — only while something on this computer needs attention — a
+setup card (`setup.ts`): tools the app leans on that are missing, and on Linux the admin rule. Its
+keys, `K` and `A`, are the only chooser keys that run anything, and both go through the elevated
+path in main.
 
 `main.ts` is the only module that knows all three exist. `shell.ts` holds what they share — the
 mode, the notice bar, the pending-confirmation gate and the render hook — and imports none of
@@ -336,6 +476,13 @@ its centre frequency plus or minus half its width, and a channel counts every sp
 own 20 MHz. That is why 1, 6 and 11 come out clear of each other while 1 and 3 do not. The centre
 is approximated from the _primary_ channel, which is all CoreWLAN reports — noted in the backlog.
 
+**Measured against advertised.** While listening, each channel row carries what was _heard_ —
+frames per second (≈, because a dwell's length is nominal) and the share that were retries — next to
+`maxUtilizationPct`, which is only what an access point claims. A channel with no access point still
+gets a row when it was listened to, which is the "where is it quiet" answer, and one the card
+refused to tune to says so rather than reading as quiet. `channelSummary(tracks, air)` folds the
+two together in main; the renderer only draws them.
+
 ## Reading the air on each OS
 
 Every OS answers "what is around me" differently, and only macOS and Windows will hand over the
@@ -367,6 +514,41 @@ the `iw` text parser both call them, so the two cannot disagree about the same a
 The evidence for the macOS claims, and what each other OS has been checked against, is in
 [WIFI-FINDINGS.md](WIFI-FINDINGS.md).
 
+### Listening instead of asking
+
+On Linux a card that supports monitor mode can be asked to hear instead of to scan, which is what
+`M` does. `monitorSupport()` reads `iw dev <if> info` and `iw phy phyN info` without privileges and
+returns the channel list; `session.ts` then starts one elevated script (`linuxMonitorScript`) and
+follows the two files it writes in the scratch directory. The script puts the NetworkManager
+connection aside, takes the station down, adds a second interface `magicmon0` in monitor mode,
+starts `tcpdump` with its output redirected by the root shell, and visits each channel for 400 ms,
+writing a line per dwell (`ok <pass> <freq>` or `fail <pass> <freq>`) to a journal. The journal is
+the one source of truth about what the radio did: the app cannot see the channel from outside, and
+without it a channel the card refused looks the same as a silent one. Every way out of the script
+runs `restore`, including SIGTERM; `tcpdump` is killed with `kill -9`, because SIGTERM does not stop
+it while its read is blocked. SIGKILL on the shell itself cannot be caught, and leaves the Wi-Fi
+down until the next session or a reboot.
+
+Parsing is pure and kept apart from the session: `pcap.ts` feeds bytes in any chunking and gets the
+same records, `radiotap.ts` reads only the first six fields (frequency, signal and flags are all
+the app uses), `dot11.ts` keeps beacons, probe responses, deauthentications and disassociations by
+BSSID and reduces a data frame to its retry flag and the access point's own address, found in the
+one field the DS bits name — the station's address and the payload are never read — and `model.ts`
+folds the result. A sweep of the channels is one window, and when the next begins the beacons heard
+in it become the same `WifiSighting`s a scan produces, so the networks, the access points, the
+channel view and the recordings work on them unchanged. The sightings carry the channel the access
+point names in its own elements, because a frame leaks onto neighbouring channels, and the signal
+heard on that channel, because a leaked copy arrives weaker. When a sweep hears the same access
+point in several frames, a complete one outranks one the 1024-byte capture length cut short, and a
+beacon outranks a probe response, whose values only fill gaps — which is how a hidden network gets
+its name. A cut beacon's Privacy bit is not taken to mean WEP: the RSN element may be what was cut.
+A sweep whose journal sat on one channel was held there (`K`), so the list keeps what it had rather
+than shrinking to that channel. Nothing in `model.ts` could hold a station's address, so nothing
+has to be remembered to be forgotten.
+`MAGICETH_MONITOR_REPLAY=<file.pcap>` plays a capture back at its own pace instead of elevating
+(its rates are not measurements), which is how the screens are driven on a computer that cannot
+listen, `npm run ui-check` included.
+
 ## Saved recordings
 
 A WLAN recording writes two CSVs into `~/Documents/magiceth` — a time log appended while it runs,
@@ -396,7 +578,8 @@ mid-recording still finalise the file.
   results. This is the deterministic, platform-independent test surface.
 - **Platform implementations are verified on real hardware** ("spikes") — especially the
   privileged ones (MAC/IP) and capture. Manual procedures are in
-  [`../SUDO-TEST.md`](../SUDO-TEST.md) and [`../WINDOWS-TEST.md`](../WINDOWS-TEST.md).
+  [`../SUDO-TEST.md`](../SUDO-TEST.md), [`../LINUX-TEST.md`](../LINUX-TEST.md) and
+  [`../WINDOWS-TEST.md`](../WINDOWS-TEST.md).
 - Run `npm run typecheck && npm run lint && npm test` before every PR.
 
 ## What counts as an adapter
@@ -428,9 +611,12 @@ acts.
 ## One shell, one scrolling region
 
 Every screen is assembled by `renderShell()` in `src/renderer/src/shell.ts` from a `ModeView`: a
-topbar, the notice, an optional pinned status line, the body, and the key legend. Only the body
+topbar, the notice, an optional pinned status line, the body, and the key legend — split into the
+screen's own key row and the navigation pad. Only the body
 scrolls. The frame is fixed because the legend is how anyone discovers what the app does, and a
-legend that scrolls away on any list longer than the window is a legend nobody reads.
+legend that scrolls away on any list longer than the window is a legend nobody reads. Because every
+entry is also executable, an entry must name a key that does something on that screen: a legend
+that lies is not merely confusing, it is a button that does nothing.
 
 Having one function assemble it is what keeps the screens that need it — both Ethernet states,
 the profile editor, WLAN, Configure's chooser and plugin screens, and the mode chooser — from

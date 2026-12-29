@@ -1,16 +1,27 @@
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { run } from '../util/run-command'
+import { scratchFile } from '../util/scratch'
+import { toolPath } from '../util/tools'
 import { normalizeMac } from '../../shared/mac'
 import { cidrToDotted, isValidIpv4 } from '../../shared/net'
-import { runElevatedShell, shQuote } from '../privilege'
+import { elevationRefused, linuxCanElevate, runElevatedShell, shQuote } from '../privilege'
 import { channelFromMhz } from '../capabilities/wifi-model'
-import { LOOP_MAX_SECONDS, iwScanLoopScript, parseIwScan } from './iw'
+import {
+  LOOP_MAX_SECONDS,
+  iwScanLoopScript,
+  linuxMonitorScript,
+  parseIwPhy,
+  parseIwScan,
+  parseIwWiphy
+} from './iw'
 import type { IwBss } from './iw'
+import { nmProfileScript, parseNmDevice } from './nm'
+import type { NmDevice } from './nm'
 import type { ElevatedPlan } from '../privilege'
 import type {
   HeldAddress,
+  MonitorSpec,
+  MonitorSupport,
   PingOptions,
   PingSpec,
   PlatformOps,
@@ -243,14 +254,18 @@ function pingCommand(target: string, opts: PingOptions): PingSpec {
   }
 }
 
-// --- Active control (M4) — documented (iproute2/dhclient), verify on real hardware. ---
-// NOTE: raw iproute2 can clash with NetworkManager if it is active (see SUDO-TEST.md).
+// --- Active control: iproute2 where nothing manages the port, NetworkManager where it does. ---
 
 export function linuxSetMacScript(device: string, mac: string): string {
   const d = shQuote(device)
   return `ip link set dev ${d} down && ip link set dev ${d} address ${shQuote(mac)} && ip link set dev ${d} up`
 }
 
+/**
+ * The profile on a port nobody manages: addresses by hand, DHCP through `dhclient`. On a port
+ * NetworkManager manages this would be undone within seconds and `dhclient` may not exist; that
+ * port gets `nmProfileScript` instead (nm.ts). Unverified on hardware either way.
+ */
 export function linuxProfileScript(device: string, profile: Profile): string {
   const d = shQuote(device)
   const cmds: string[] = []
@@ -271,8 +286,26 @@ async function buildSetMacPlan(device: string, mac: string): Promise<ElevatedPla
   return { interpreter: 'sh', script: linuxSetMacScript(device, mac) }
 }
 
+/** What NetworkManager makes of a port — undefined where there is no NetworkManager, or no such port. */
+async function nmDevice(device: string): Promise<NmDevice | undefined> {
+  if (!toolPath('nmcli')) return undefined
+  const r = await run(
+    'nmcli',
+    ['-t', '-f', 'GENERAL.TYPE,GENERAL.STATE', 'device', 'show', device],
+    {
+      timeoutMs: 5000
+    }
+  )
+  return r.code === 0 ? parseNmDevice(r.stdout) : undefined
+}
+
 async function buildProfilePlan(device: string, profile: Profile): Promise<ElevatedPlan> {
-  return { interpreter: 'sh', script: linuxProfileScript(device, profile) }
+  const nm = await nmDevice(device)
+  const managedEthernet = nm !== undefined && nm.managed && nm.type === 'ethernet'
+  return {
+    interpreter: 'sh',
+    script: managedEthernet ? nmProfileScript(device, profile) : linuxProfileScript(device, profile)
+  }
 }
 
 /**
@@ -349,10 +382,6 @@ function wifiInterface(device: string): string | undefined {
   }
 }
 
-async function toolPresent(file: string): Promise<boolean> {
-  return (await run(file, ['--version'], { timeoutMs: 3000 })).code === 0
-}
-
 function toSighting(b: IwBss): WifiSighting | undefined {
   if (b.rssi === undefined) return undefined
   const placed = b.freqMhz === undefined ? undefined : channelFromMhz(b.freqMhz)
@@ -382,7 +411,7 @@ export function dumpToOutcome(text: string): WifiScanOutcome {
   }
 }
 
-async function scanViaNetworkManager(iface: string): Promise<WifiScanOutcome> {
+async function scanViaNetworkManager(iface: string, iw: string): Promise<WifiScanOutcome> {
   const wait = NM_RESCAN_INTERVAL_MS - (Date.now() - lastRescanAt)
   if (wait > 0) await sleep(wait)
   lastRescanAt = Date.now()
@@ -391,7 +420,7 @@ async function scanViaNetworkManager(iface: string): Promise<WifiScanOutcome> {
   // blocks for fifteen seconds when the request is refused.
   await run('nmcli', ['device', 'wifi', 'rescan', 'ifname', iface], { timeoutMs: 5000 })
   await sleep(SWEEP_MS)
-  const dump = await run('iw', ['dev', iface, 'scan', 'dump'], { timeoutMs: 8000 })
+  const dump = await run(iw, ['dev', iface, 'scan', 'dump'], { timeoutMs: 8000 })
   if (dump.code !== 0) {
     return {
       status: 'error',
@@ -442,8 +471,9 @@ function endSession(s: ScanSession): void {
 }
 
 function startSession(device: string): ScanSession {
-  const stamp = `${process.pid}-${Date.now()}`
-  const base = path.join(os.tmpdir(), `magiceth-wifi-${stamp}`)
+  // In the user's scratch directory: the root loop creates its own files there, which bare /tmp
+  // would refuse under fs.protected_regular (util/scratch.ts).
+  const base = scratchFile(`wifi-${process.pid}-${Date.now()}`)
   const s: ScanSession = {
     device,
     outFile: `${base}.txt`,
@@ -455,14 +485,13 @@ function startSession(device: string): ScanSession {
   }
   touch(s.keepFile)
   // Fire and forget: this only returns when the loop ends, and the password prompt is inside it.
-  // pkexec exits 126 when the dialog is dismissed and 127 when authorization fails.
   runElevatedShell(
     iwScanLoopScript(device, s.outFile, s.stopFile, s.keepFile),
     LOOP_MAX_SECONDS * 1000 + 30_000
   )
     .then((r) => {
       s.done = true
-      s.refused = r.code === 126 || r.code === 127
+      s.refused = elevationRefused(r)
     })
     .catch(() => {
       s.done = true
@@ -518,18 +547,47 @@ async function scanElevated(iface: string): Promise<WifiScanOutcome> {
 async function scanWifi(device: string): Promise<WifiScanOutcome> {
   const iface = wifiInterface(device)
   if (!iface) return { status: 'error', message: 'This machine has no Wi-Fi interface.' }
-  if (!(await toolPresent('iw'))) {
-    return { status: 'no-tool', message: 'Wi-Fi scanning needs `iw` — install the iw package.' }
+  const iw = toolPath('iw')
+  if (!iw) {
+    return {
+      status: 'no-tool',
+      message: 'Wi-Fi scanning needs `iw` — the start screen offers to install it.'
+    }
   }
-  if (await toolPresent('nmcli')) return scanViaNetworkManager(iface)
-  if (!(await toolPresent('pkexec'))) {
+  if (toolPath('nmcli')) return scanViaNetworkManager(iface, iw)
+  if (!(await linuxCanElevate())) {
     return {
       status: 'no-tool',
       message:
-        'Triggering a Wi-Fi scan needs NetworkManager (nmcli) or pkexec; neither is installed.'
+        "Triggering a Wi-Fi scan needs NetworkManager (nmcli), pkexec, or the start screen's admin rule; this machine has none of them."
     }
   }
   return scanElevated(iface)
+}
+
+/**
+ * Whether this card can listen, read without privileges: `iw dev <if> info` names the wiphy,
+ * `iw phy phyN info` lists its modes and channels. Monitor mode, iw, tcpdump and a way to elevate
+ * must all be there; if any is not, the key that starts a session is simply not offered.
+ */
+async function monitorSupport(device: string): Promise<MonitorSupport | undefined> {
+  const iface = wifiInterface(device)
+  const iw = toolPath('iw')
+  if (!iface || !iw || !toolPath('tcpdump')) return undefined
+  if (!(await linuxCanElevate())) return undefined
+  const info = await run(iw, ['dev', iface, 'info'], { timeoutMs: 5000 })
+  const wiphy = info.code === 0 ? parseIwWiphy(info.stdout) : undefined
+  if (wiphy === undefined) return undefined
+  const phy = await run(iw, ['phy', `phy${wiphy}`, 'info'], { timeoutMs: 5000 })
+  if (phy.code !== 0) return undefined
+  const { monitor, channels } = parseIwPhy(phy.stdout)
+  if (!monitor) return undefined
+  const nm = await nmDevice(iface)
+  return { device: iface, channels, networkManager: nm?.managed === true }
+}
+
+function buildMonitorPlan(spec: MonitorSpec): ElevatedPlan {
+  return { interpreter: 'sh', script: linuxMonitorScript(spec) }
 }
 
 /** Nothing on Linux gates the scan behind a consent dialog; the privilege path asks by itself. */
@@ -550,5 +608,7 @@ export const linux: PlatformOps = {
   buildAddressHoldPlan,
   scanWifi,
   requestWifiAccess,
-  endWifiSession
+  endWifiSession,
+  monitorSupport,
+  buildMonitorPlan
 }

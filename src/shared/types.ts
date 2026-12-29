@@ -218,6 +218,15 @@ export interface WifiBss {
    */
   locallyAdministered: boolean
   countryCode?: string
+  /**
+   * Heard while listening (monitor mode), never from a scan: management frames that end an
+   * association — deauthentication and disassociation — naming this BSSID, since the session began.
+   * A trickle is ordinary roaming; a flood is the signature of an attack or of a failing AP.
+   */
+  deauths?: number
+  /** Frames per second this AP's BSSID appeared in on its channel while listening (≈), and how many were retries. */
+  airFramesPerSec?: number
+  airRetryPct?: number
 }
 
 /** Every AP broadcasting the same network name, which is what you actually pick in the list. */
@@ -270,8 +279,11 @@ export interface ChannelLoad {
   channel: number
   band: WifiBand
   accessPoints: number
-  /** Strongest signal heard on the channel — how much of this load is actually near you. */
-  bestRssi: number
+  /**
+   * Strongest signal heard on the channel — how much of this load is actually near you. Absent on
+   * a channel with no access point, which only exists while listening has measured it.
+   */
+  bestRssi?: number
   /** Highest utilization any access point on the channel advertised, where any of them did. */
   maxUtilizationPct?: number
   /**
@@ -286,6 +298,46 @@ export interface ChannelLoad {
    * the number that matters on 2.4 GHz, where channels are 5 MHz apart but 20 MHz wide.
    */
   overlappingAps: number
+  /**
+   * Measured while listening (monitor mode), as opposed to `maxUtilizationPct`, which is what an
+   * access point claims. `visited` counts the dwells the radio spent on the channel — 0 means it
+   * could not be tuned, which is not the same as a quiet channel. Frames per second is ≈: dwell
+   * time is nominal. Retries are the share of heard frames carrying the retry flag.
+   */
+  visited?: number
+  framesPerSec?: number
+  retryPct?: number
+}
+
+/** What listening measured on one channel; the input channelSummary folds into its rows. */
+export interface ChannelAir {
+  channel: number
+  band: WifiBand
+  visited: number
+  framesPerSec: number
+  retryPct: number
+}
+
+/** The state of a monitor-mode session, for the status line. */
+export interface MonitorStatus {
+  running: boolean
+  device: string
+  monitorInterface: string
+  /** Frames decoded since the session began, and their length on the air. */
+  frames: number
+  bytes: number
+  /** Size of the temporary capture file; it grows with the traffic and is capped. */
+  pcapBytes: number
+  /** Complete sweeps of the channel list. */
+  passes: number
+  channelsVisited: number
+  /** Channels the radio refused to tune to — on the AX201, most likely 5 GHz (docs/WIFI-FINDINGS.md). */
+  channelsFailed: number
+  dwellMs: number
+  /** Set while the radio is held on one access point's channel. */
+  pinned?: { channel: number; band: WifiBand }
+  elapsedSec: number
+  message?: string
 }
 
 /**
@@ -363,9 +415,44 @@ export interface WifiScanResult {
    * a policy key left by a privacy tool. The renderer offers the key only when this is set.
    */
   canEnableAccess?: boolean
+  /** True when this computer can listen to the air (Linux with a monitor-capable card and the tools). */
+  canMonitor?: boolean
+  /** Present while a monitor-mode session exists, running or just stopped. */
+  monitor?: MonitorStatus
+}
+
+// --- The start screen's setup card: tools the app leans on, and the Linux admin rule ---
+
+export interface SetupItem {
+  /** Stable: 'admin', 'tcpdump', 'iw', 'curl', … */
+  id: string
+  /** The key on the start screen that acts on it: 'k' installs tools, 'a' sets up admin. */
+  key: string
+  label: string
+  /** Why it matters and what state it is in, in one line. */
+  detail: string
+  ok: boolean
+  /** Whether the app can put it right itself; otherwise `detail` says what to do. */
+  canInstall: boolean
+}
+
+export interface SetupOutcome {
+  items: SetupItem[]
+  /** What happened, for the notice bar. */
+  message: string
+}
+
+/** The answer to `setOnTop`: whether the window now stays above others, and why not if it was refused. */
+export interface OnTopResult {
+  onTop: boolean
+  message?: string
 }
 
 export interface MagicethApi {
+  /** What the start screen may offer to fix. Everything `ok` is not shown. */
+  setupStatus(): Promise<SetupItem[]>
+  /** Install or set up the named items (admin prompt where needed), then re-check. */
+  installSetup(ids: string[]): Promise<SetupOutcome>
   listAdapters(): Promise<Adapter[]>
   onAdaptersChanged(cb: (adapters: Adapter[]) => void): () => void
   runDiagnostics(device: string): Promise<Diagnostics>
@@ -385,12 +472,23 @@ export interface MagicethApi {
   /** Resolves with everything the scan collected, or null when none was running. */
   stopWifiScan(): Promise<WifiScanResult | null>
   onWifiUpdate(cb: (result: WifiScanResult) => void): () => void
+  /**
+   * Linux, where the card can listen: put Wi-Fi aside and hear every channel (admin; Wi-Fi is off
+   * until it is stopped). Updates arrive through onWifiUpdate with `monitor` set.
+   */
+  startMonitor(device: string): Promise<WifiScanResult>
+  /** Give the card back. Resolves with what was heard, or null when nothing was listening. */
+  stopMonitor(): Promise<WifiScanResult | null>
+  /** Hold the radio on this access point's channel and width, or null to sweep again. */
+  pinMonitor(bssid: string | null): Promise<WifiScanResult | null>
   /** Windows only: remove the policies that block Location and turn it on, after a UAC prompt. */
   enableWifiAccess(): Promise<WifiAccessResult>
   listRecordings(): Promise<RecordingSummary[]>
   readRecording(id: string): Promise<SavedRecording | null>
   /** Opens the platform file manager with the recording selected. */
   revealRecording(id: string): Promise<void>
+  /** Keep the window above other windows, or let it go. What the window is now, and why not if refused. */
+  setOnTop(on: boolean): Promise<OnTopResult>
   listProfiles(): Promise<Profile[]>
   saveCurrentAsProfile(device: string, name: string): Promise<Profile[]>
   saveProfile(profile: Profile): Promise<Profile[]>

@@ -120,7 +120,20 @@ What a failure does:
 - `running` — something is going on that leaving would stop. The shell then asks for a second press
   of `Esc` or `Tab` before leaving.
 - `blocks` — drawn in order, top to bottom. The area scrolls.
-- `keys` — the legend at the bottom: `{ key, label }` pairs. `Esc leave` is appended by the shell.
+- `keys` — the legend at the bottom: `{ key, label }` pairs. `Esc leave` and `Tab ethernet` are appended by the shell.
+  On a touch screen each entry is also a button (the arrows and `Enter` in the app's navigation
+  pad, which every screen shares, the rest in the row at the bottom): `↑↓`, `←→`, `Enter`, `Esc`, `Tab`, `Backspace`,
+  `Space` and a single letter or digit reach `onKey` as the key they name (a letter arrives
+  lower-case, as an unshifted press does); anything else (`any`, `1-9`) is shown as text. A tap on
+  a `list` row reaches the plugin as arrow presses towards that row, the short way round, and a tap
+  on the selected row as `Enter`. The short way round assumes the list wraps from the last row to
+  the first, as the app's own lists do: in a list that stops at its ends, a tap on a row that is
+  nearer the other way round stops at the end instead.
+- `icon` on a key — optional: what its button shows on a touch screen, with the key as a small badge
+  in the corner; by keyboard the button shows the key. The label is always shown. One of:
+  `up`, `down`, `left`, `right`, `enter`, `back`, `next`, `refresh`, `shuffle`, `list`, `chip`, `save`, `undo`, `radar`, `gauge`, `add`, `edit`, `delete`, `chart`, `folder`, `record`, `stop`, `listen`, `location`, `pin`, `ethernet`, `wifi`, `settings`, `download`, `shield`, `check`, `search`, `info`, `play`, `warning`, `link`, `close`, `size`, `hold`. The names say what a button does, not what the
+  picture is, and none is ever removed. Any other name, or none, shows the key. The arrows,
+  `Enter`, `Esc` and `Tab` have icons of their own in the pad.
 
 ### Blocks
 
@@ -306,7 +319,9 @@ only ever added.
 
 ## Trust
 
-A plugin runs with the app's privileges, in the app's process. Placing a folder in
+A plugin runs with the app's privileges, in the app's process — and on a Linux machine where the
+start screen's admin rule has been installed, those privileges include passwordless root
+([SECURITY.md](../SECURITY.md)). Placing a folder in
 `Documents/magiceth/plugins` is the act of trusting it — and anything that can write there, a cloud
 sync of Documents included, can place one. The chooser shows every plugin's origin and author before
 it is opened, and nothing runs until it is. [SECURITY.md](../SECURITY.md) has the longer version.
@@ -462,6 +477,12 @@ export type Block =
 export interface KeyHint {
   key: string
   label: string
+  /**
+   * What the key's button shows on a touch screen, beside a small badge of the key: one of the icon
+   * names listed in docs/PLUGINS.md (`add`, `edit`, `delete`…). Without one, or with a name the
+   * app does not know, the button shows the key. The navigation keys have icons of their own.
+   */
+  icon?: string
 }
 
 /** What `render()` returns: the whole screen below the topbar. */
@@ -474,7 +495,7 @@ export interface PluginView {
   running?: boolean
   /** Drawn in order, top to bottom. */
   blocks: Block[]
-  /** The key legend at the bottom. Esc is added by the shell. */
+  /** The key legend at the bottom. Esc and Tab are added by the shell. */
   keys: KeyHint[]
 }
 
@@ -658,6 +679,8 @@ export interface PluginModule {
 
 ## Changes to this API
 
+- **1, addition** — 2026-12-18. `KeyHint.icon`: an icon for the key's button on a touch screen,
+  from the app's list of names.
 - **1, addition** — 2026-10-27. `DhcpSpec.shareInternet`, and `upstream` on the `address` event:
   the host shares this computer's internet with the link for the session (macOS).
 - **1** — 2026-10-27. Initial version, locked. `PluginHost`: `device`, `readNetInfo`, `log`,

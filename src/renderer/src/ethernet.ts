@@ -13,13 +13,19 @@ import { pickSelected } from '../../shared/adapter'
 import { validateProfileDraft } from '../../shared/profile'
 import type { ProfileDraftInput } from '../../shared/profile'
 import { clock, escapeHtml, plural, row, speedText } from './view'
+import type { Hint } from './view'
+import type { PendingAction } from './shell'
 import {
   app,
   confirmStep,
   consumePending,
+  FORM_FOOTER,
   getPending,
+  hints,
+  isTap,
   renderShell,
   requestRender,
+  saveFormFromKey,
   setMode,
   setNotice,
   setPending,
@@ -99,16 +105,23 @@ function currentNet() {
   return d && diag && diag.device === d.device ? diag.net : null
 }
 
+/**
+ * The ports, as chips; ↑↓ in the pad walk them. While the profile panel is open the arrow keys move
+ * its selection, so the chips only say which port the panel applies to: inert — a tap on one would
+ * otherwise move the profile selection while looking like a change of port.
+ */
 function renderSelector(): string {
   if (adapters.length <= 1) return ''
-  return `<div class="selector">${adapters
+  const inert = panel ? ' inert' : ''
+  const chips = adapters
     .map((d, i) => {
       // Lead with the device: it is the one thing guaranteed unique, so two adapters of the same
       // model stay tellable apart. The vendor is dropped — the card below spells it out in full.
-      const name = `${d.device} · ${d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'}`
-      return `<span class="chip${i === selected ? ' active' : ''}">${escapeHtml(name)}</span>`
+      const model = d.chipset ? d.chipset.chipset : d.portName || 'USB Ethernet'
+      return `<span class="chip${i === selected ? ' active' : ''}${inert}" data-key="${escapeHtml(d.device)}">${escapeHtml(d.device)}<span class="chip-model">&nbsp;· ${escapeHtml(model)}</span></span>`
     })
-    .join('')}<span class="selector-hint">↑ ↓ switch</span></div>`
+    .join('')
+  return `<div class="selector">${chips}</div>`
 }
 
 function renderDiagnostics(d: Adapter): string {
@@ -232,8 +245,8 @@ function renderSpeed(d: Adapter): string {
     const moved = forThis.phases.reduce((sum, p) => sum + p.bytes, 0)
     const volume = `${Math.round(moved / 1e6)} MB`
     const footer = live
-      ? `<p class="hint2">Testing ${clock(forThis.elapsedSec)} · ${volume} · <b>T</b> stops</p>`
-      : `<p class="hint2">Ran ${clock(forThis.elapsedSec)} · ${volume} moved · <b>T</b> tests again</p>`
+      ? `<p class="hint2">Testing ${clock(forThis.elapsedSec)} · ${volume} · ${hints([{ keys: ['t'], label: 'stops', icon: 'stop' }])}</p>`
+      : `<p class="hint2">Ran ${clock(forThis.elapsedSec)} · ${volume} moved · ${hints([{ keys: ['t'], label: 'tests again', icon: 'gauge' }])}</p>`
 
     inner = rows + footer
   }
@@ -303,8 +316,8 @@ function renderSurvey(d: Adapter): string {
         : ''
 
     const footer = live
-      ? `<p class="hint2">Surveying ${clock(forThis.elapsedSec)} · ${plural(forThis.frames, 'frame')} · <b>C</b> stops</p>`
-      : `<p class="hint2">Ran ${clock(forThis.elapsedSec)} · ${plural(forThis.frames, 'frame')} · <b>C</b> surveys again</p>`
+      ? `<p class="hint2">Surveying ${clock(forThis.elapsedSec)} · ${plural(forThis.frames, 'frame')} · ${hints([{ keys: ['c'], label: 'stops', icon: 'stop' }])}</p>`
+      : `<p class="hint2">Ran ${clock(forThis.elapsedSec)} · ${plural(forThis.frames, 'frame')} · ${hints([{ keys: ['c'], label: 'surveys again', icon: 'radar' }])}</p>`
 
     inner = verdict + vlans + neighbors + quiet + footer
   }
@@ -340,7 +353,6 @@ function renderInfo(d: Adapter): string {
           ? `<p class="notes">Not in the chipset database — add "${escapeHtml(usbId)}" to resources/chipsets.json.</p>`
           : ''
     }
-    <p class="hint2"><b>I</b> or <b>Esc</b> closes</p>
   </section>`
 }
 
@@ -350,7 +362,7 @@ function renderPanel(): string {
     .map((p, i) => {
       const detail =
         p.mode === 'dhcp' ? 'DHCP' : `static ${p.ip ?? ''}${p.cidr != null ? `/${p.cidr}` : ''}`
-      return `<li class="profile${i === profileSel ? ' sel' : ''}">
+      return `<li class="profile${i === profileSel ? ' sel' : ''}" data-key="${escapeHtml(p.id)}">
         <span class="pi">${i + 1}</span>
         <span class="pn">${escapeHtml(p.name)}</span>
         <span class="pd">${escapeHtml(detail)}</span>
@@ -359,8 +371,7 @@ function renderPanel(): string {
     .join('')
   return `<section class="panel-card">
     <div class="section-title">Profiles — apply to the adapter</div>
-    <ul class="profiles">${items}</ul>
-    <p class="hint2"><b>↑↓</b> select · <b>Enter</b>/<b>1-9</b> apply · <b>N</b> new · <b>E</b> edit · <b>Backspace</b> delete · <b>P</b> close</p>
+    <ul class="profiles" data-tap="select">${items}</ul>
   </section>`
 }
 
@@ -391,7 +402,7 @@ function renderEditor(): void {
   const v = (s?: string): string => escapeHtml(s ?? '')
   app.innerHTML = renderShell({
     key: 'ethernet:editor',
-    footer: 'Fill in with the mouse · <b>Esc</b> cancels',
+    footer: FORM_FOOTER,
     body: `
     <section class="editor">
       <div class="section-title">${p ? 'Edit profile' : 'New profile'}</div>
@@ -429,10 +440,24 @@ function renderEditor(): void {
   ;(document.getElementById('f-cancel') as HTMLElement).addEventListener('click', () =>
     closeEditor()
   )
+  // Enter in a field saves, as it does in a plugin's form: it is a touch keyboard's return key, and
+  // macOS never moves keyboard focus onto the buttons.
+  for (const input of app.querySelectorAll<HTMLInputElement>('.editor input')) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        void submitEditor()
+      }
+    })
+  }
   ;(document.getElementById('f-name') as HTMLInputElement).focus()
 }
 
+/** One save at a time: a double tap on Save, or Enter held down, must not create the profile twice. */
+let saving = false
+
 async function submitEditor(): Promise<void> {
+  if (saving) return
   const draft: ProfileDraftInput = {
     id: editorProfile?.id,
     name: fieldValue('f-name'),
@@ -449,6 +474,7 @@ async function submitEditor(): Promise<void> {
     if (errEl) errEl.textContent = result.error
     return
   }
+  saving = true
   try {
     const wasEdit = Boolean(editorProfile)
     profiles = await window.api.saveProfile(result.profile)
@@ -460,15 +486,54 @@ async function submitEditor(): Promise<void> {
   } catch (e) {
     if (errEl) errEl.textContent = `Could not save: ${String(e)}`
     return
+  } finally {
+    saving = false
   }
   closeEditor()
+}
+
+/**
+ * The legend follows the state of the screen. With the profile panel open its keys are the
+ * panel's — the dashboard's own are inert until it closes, and a legend naming keys that do nothing
+ * is a legend that teaches people to ignore it.
+ */
+function footerHints(): Hint[] {
+  if (panel) {
+    return [
+      { keys: ['ArrowUp', 'ArrowDown'], label: 'select' },
+      { keys: ['Enter'], label: 'apply' },
+      { keys: ['n'], label: 'new', icon: 'add' },
+      { keys: ['e'], label: 'edit', icon: 'edit' },
+      { keys: ['i'], label: 'chipset', icon: 'chip' },
+      { keys: ['p', 'Escape'], label: 'close', icon: 'list' },
+      { keys: ['Backspace'], label: 'delete', icon: 'delete', risky: true },
+      { keys: ['Tab'], label: 'wi-fi' }
+    ]
+  }
+  return [
+    ...(adapters.length > 1 ? [{ keys: ['ArrowUp', 'ArrowDown'], label: 'port' }] : []),
+    { keys: ['r'], label: 'rerun', icon: 'refresh' },
+    { keys: ['c'], label: surveying ? 'stop' : 'survey', icon: surveying ? 'stop' : 'radar' },
+    { keys: ['t'], label: measuring ? 'stop' : 'speed', icon: measuring ? 'stop' : 'gauge' },
+    { keys: ['i'], label: 'chipset', icon: 'chip' },
+    { keys: ['p'], label: 'profiles', icon: 'list' },
+    { keys: ['s'], label: 'save', icon: 'save' },
+    { keys: ['m'], label: 'roll MAC', icon: 'shuffle', risky: true },
+    { keys: ['u'], label: 'undo', icon: 'undo', risky: true },
+    { keys: ['Tab'], label: 'wi-fi' },
+    { keys: ['Escape'], label: info ? 'close' : 'back' }
+  ]
 }
 
 export function renderEthernet(): string {
   if (adapters.length === 0) {
     return renderShell({
       key: 'ethernet:empty',
-      footer: 'waiting for a port… · <b>Tab</b> wi-fi · <b>Esc</b> back',
+      footer: [
+        { keys: [], label: 'waiting for a port…' },
+        { keys: ['Tab'], label: 'wi-fi' },
+        { keys: ['Escape'], label: 'back' }
+      ],
       body: `
       <div class="empty">
         <p class="big">No network ports found</p>
@@ -484,11 +549,13 @@ export function renderEthernet(): string {
     busy: running || surveying || measuring || busy,
     // The selector says which port everything below belongs to, so it stays put.
     status: renderSelector(),
-    footer: `<b>R</b> rerun · <b>M</b> roll MAC · <b>P</b> profiles · <b>I</b> chipset · <b>S</b> save · <b>U</b> undo · <b>C</b> ${surveying ? 'stop' : 'survey'} · <b>T</b> ${measuring ? 'stop' : 'speed'} · <b>Tab</b> wi-fi`,
+    footer: footerHints(),
+    // An open sub-view goes first: under the port's whole readout, a short screen shows one row of
+    // it at most, and the readout is what you came from.
     body: `
-    ${renderDiagnostics(d)}
+    ${renderPanel()}
     ${renderInfo(d)}
-    ${renderPanel()}`
+    ${renderDiagnostics(d)}`
   })
 }
 
@@ -656,13 +723,16 @@ async function saveCurrent(device: string): Promise<void> {
   }
 }
 
-async function deleteSelectedProfile(): Promise<void> {
+/** Asks first: a deleted profile is gone, and Undo only covers what was applied to a port. */
+async function deleteSelectedProfile(device: string, pending: PendingAction | null): Promise<void> {
   const p = profiles[profileSel]
   if (!p || p.id === 'dhcp') {
     setNotice('That profile cannot be deleted.')
     requestRender()
     return
   }
+  const question = `Delete the profile "${p.name}"? It cannot be undone.`
+  if (!confirmStep('Backspace', device, question, pending, 'delete')) return
   try {
     profiles = await window.api.deleteProfile(p.id)
     profileSel = Math.min(profileSel, profiles.length - 1)
@@ -674,30 +744,34 @@ async function deleteSelectedProfile(): Promise<void> {
 }
 
 /**
- * Gate for the keys that change real network configuration. A dongle acts on the first press —
- * one-handed operation at a rack is the whole point. A built-in port is the machine's own
- * connection, so the first press asks and only the very next press of the same key acts.
+ * Gate for the keys that change real network configuration. On a dongle a key acts on the first
+ * press — one-handed operation at a rack is the whole point — but a tap asks first, since a stray
+ * tap on a tablet is easier than a stray keystroke. A built-in port is the machine's own
+ * connection, so there the first press always asks and only the very next press of the same key
+ * (or the answer button beside the question) acts.
  */
 function confirmed(
   key: string,
   d: Adapter,
   what: string,
-  pending: { key: string; device: string } | null
+  verb: string,
+  pending: PendingAction | null
 ): boolean {
-  if (!isBuiltIn(d)) return true
-  const where = d.kind === 'wifi' ? 'built-in Wi-Fi' : 'built-in Ethernet'
-  return confirmStep(key, d.device, `${what} on ${where} (${d.device})?`, pending)
+  if (!isBuiltIn(d) && !isTap()) return true
+  const where =
+    d.kind === 'wifi'
+      ? 'built-in Wi-Fi'
+      : d.kind === 'ethernet'
+        ? 'built-in Ethernet'
+        : 'the dongle'
+  return confirmStep(key, d.device, `${what} on ${where} (${d.device})?`, pending, verb)
 }
 
-function applyProfileByIndex(
-  idx: number,
-  key: string,
-  pending: { key: string; device: string } | null
-): void {
+function applyProfileByIndex(idx: number, key: string, pending: PendingAction | null): void {
   const p = profiles[idx]
   const d = adapters[selected]
   if (!p || !d || busy) return
-  if (!confirmed(key, d, `Apply "${p.name}"`, pending)) return
+  if (!confirmed(key, d, `Apply "${p.name}"`, 'apply', pending)) return
   void runReconfig(d.device, () => window.api.applyProfile(d.device, p.id), `Applied ${p.name}`)
 }
 
@@ -730,15 +804,25 @@ export function leaveEthernet(): void {
 
 /** Every keystroke while the Ethernet dashboard is the mode on screen. */
 export function handleEthernetKey(e: KeyboardEvent): void {
-  // In edit mode all keystrokes go to the form's fields; only Esc is handled here.
+  // In edit mode all keystrokes go to the form's fields; only Esc, and Enter from the legend, are
+  // handled here.
   if (editorOpen) {
     if (e.key === 'Escape') {
       closeEditor()
       e.preventDefault()
+    } else saveFormFromKey(e)
+    return
+  }
+  if (adapters.length === 0) {
+    // Nothing to act on, but the way out still works.
+    if (e.key === 'Escape') {
+      setMode('chooser')
+      requestRender()
+      e.preventDefault()
     }
     return
   }
-  if (adapters.length === 0 || busy) return
+  if (busy) return
   const adapter = adapters[selected]
   const device = adapter.device
   // Every keystroke consumes any outstanding confirmation: only the very next press of the same
@@ -759,7 +843,7 @@ export function handleEthernetKey(e: KeyboardEvent): void {
     } else if (e.key === 'Enter') {
       applyProfileByIndex(profileSel, e.key, pending)
     } else if (e.key === 'Backspace' || e.key === 'Delete') {
-      void deleteSelectedProfile()
+      void deleteSelectedProfile(device, pending)
     } else if (e.key === 'n' || e.key === 'N') {
       openEditor()
       e.preventDefault()
@@ -774,6 +858,9 @@ export function handleEthernetKey(e: KeyboardEvent): void {
       info = true
     } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
       panel = false
+    } else if (e.key >= '1' && e.key <= '9') {
+      // The row numbers are keycaps: a digit applies that profile, panel open or not.
+      applyProfileByIndex(Number(e.key) - 1, e.key, pending)
     } else {
       return
     }
@@ -807,11 +894,11 @@ export function handleEthernetKey(e: KeyboardEvent): void {
       void toggleSpeedTest(device)
     }
   } else if (e.key === 'm' || e.key === 'M') {
-    if (confirmed('m', adapter, 'Roll the MAC', pending)) {
+    if (confirmed('m', adapter, 'Roll the MAC', 'roll', pending)) {
       void runReconfig(device, () => window.api.rollMac(device), 'MAC rolled')
     }
   } else if (e.key === 'u' || e.key === 'U') {
-    if (confirmed('u', adapter, 'Undo the last change', pending)) {
+    if (confirmed('u', adapter, 'Undo the last change', 'undo', pending)) {
       void runReconfig(device, () => window.api.undo(device), 'Undone')
     }
   } else if (e.key === 's' || e.key === 'S') {
