@@ -1,6 +1,7 @@
 {
   "name": "magiceth",
-  "version": "0.7.0",
+  "version": "0.8.0",
+  "desktopName": "magiceth.desktop",
   "description": "One-handed network diagnostics: a wired port through a USB dongle, or the Wi-Fi around you",
   "author": "magiceth",
   "license": "WTFPL",

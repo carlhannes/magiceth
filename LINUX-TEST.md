@@ -45,9 +45,8 @@ minimal installation and the Power Saver profile, not a different desktop.
 
 ## 1. Installing the app
 
-Build on a Linux host (`npm ci && npm run package -- --linux`; the Wi-Fi helper step prints
-"macOS only, skipping" and that is fine). Whether electron-builder can also produce the `.deb` from
-a Mac is unverified; if it cannot, the laptop builds its own. Then:
+Build on the Mac or on a Linux host (`npm ci && npm run package -- --linux`; on Linux the Wi-Fi
+helper step prints "macOS only, skipping" and that is fine). Then:
 
 ```sh
 sudo apt install ./magiceth_<version>_amd64.deb   # apt pulls the Recommends; dpkg -i would not
@@ -299,6 +298,7 @@ ip -br link                  # no magicmon0
 One row per run; the most recent at the top. "Not yet run" is a valid entry — it is the state of
 every step until the machine is here.
 
-| Date | Step | Result      | Notes                               |
-| ---- | ---- | ----------- | ----------------------------------- |
-| —    | all  | not yet run | the laptop is on order (2026-11-04) |
+| Date       | Step                              | Result      | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | --------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-29 | 1, 3, 4, 5 (in part), 6 (in part) | pass        | Ubuntu 26.04, GNOME on Wayland. `.deb` built on the Mac, `apt install --no-install-recommends`; starts from a desktop shortcut on Wayland with the sandbox on. Ethernet: `eno1` (RTL8111) and the AX201 listed, "no link" without a cable. Wi-Fi: 2 networks, 5 access points without admin. Configure lists the UniFi plugin. On top shows the Alt+Space message. Touch over CDP (no finger): keys switch to icons, the three sizes and the narrow layouts draw. Nothing privileged run. |
+| —          | all                               | not yet run | the laptop is on order (2026-11-04)                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

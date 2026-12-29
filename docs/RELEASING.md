@@ -7,7 +7,7 @@ thing takes about half an hour, most of it electron-builder.
 
 The artifacts, the commands that build them and why the macOS and Windows ones build on a Mac are
 in the README's "Building & packaging" section; this page is the order of operations around that.
-The Linux files build on a Linux host — the field laptop will do — from the same commit.
+The Linux files build on the same Mac, or on a Linux host, from the same commit.
 
 ## Before you start
 
@@ -66,14 +66,15 @@ npm run package -- --mac     # magiceth-X.Y.Z-arm64.dmg and magiceth-X.Y.Z.dmg
 npm run package -- --win     # magiceth Setup X.Y.Z.exe and magiceth-X.Y.Z-portable.exe
 ```
 
-And on a Linux host, same commit, same `npm ci`:
+And the Linux files, on the Mac or on a Linux host after the same `npm ci`:
 
 ```sh
 npm run package -- --linux   # magiceth_X.Y.Z_amd64.deb, magiceth_X.Y.Z_arm64.deb, the AppImages
 ```
 
-The Wi-Fi helper step prints "macOS only, skipping" there, which is right. Whether the Linux files
-can be built from the Mac as well is unverified; until someone has, the Linux host is the procedure.
+On a Linux host the Wi-Fi helper step prints "macOS only, skipping", which is right. An x64 `.deb`
+built on a Mac has been installed and run on Ubuntu 26.04 (2026-12-29); the AppImages and the arm64
+`.deb` from a Mac build but have not been run.
 
 `npm run package` builds the Wi-Fi helper first, then the app, then electron-builder. Both
 Windows targets come out of the one command; a release is always both. Everything lands in
@@ -129,7 +130,7 @@ shasum -a 256 magiceth-X.Y.Z-arm64.dmg magiceth-X.Y.Z.dmg "magiceth Setup X.Y.Z.
   magiceth_X.Y.Z_amd64.deb magiceth_X.Y.Z_arm64.deb magiceth-X.Y.Z.AppImage magiceth-X.Y.Z-arm64.AppImage > SHA256SUMS.txt
 ```
 
-The Linux files come over from the Linux host first (`scp` into `dist/`); one checksum file covers
+Linux files built on a Linux host come over first (`scp` into `dist/`); one checksum file covers
 everything.
 
 Release notes are one sentence on what the release is about, then the version's CHANGELOG section

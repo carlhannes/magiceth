@@ -73,7 +73,7 @@ orchestrates the OS's own network commands — no custom drivers, no background 
 - **Active control** — roll a new (locally-administered) MAC, switch between DHCP and static profiles, create/edit profiles inline, and undo the last change.
 - **WLAN mode** — the same idea pointed at the air. Every network in earshot, the access points behind each one, and per access point: channel, band, width, PHY generation with MIMO stream count (`802.11be, MIMO 4×4`), security read from the actual AKM suites, channel utilization, client count, country, and the
   manufacturer looked up from the IEEE OUI registries — including for the randomised BSSIDs modern
-  access points use, where the maker is recovered from the beacon's own vendor elements instead. All of it is decoded from the raw beacon, so **scanning needs no monitor mode and never disconnects you** — your Wi-Fi keeps working while you scan; listening (`M`, Linux) is a separate key that does disconnect, and says so. Press `L` to record: it keeps scanning while you walk a site and gives min/max/average for signal, clients and channel load, keeping access points you have moved away from. macOS and Windows hand out this detail only to an app allowed to use your location, which magiceth asks for once on macOS and points you to in Settings on Windows; Linux reads it straight from `iw`. Verified live on macOS and Windows 11; implemented but not yet run on Linux — see [docs/WIFI-FINDINGS.md](docs/WIFI-FINDINGS.md) for exactly what is and is not obtainable on each.
+  access points use, where the maker is recovered from the beacon's own vendor elements instead. All of it is decoded from the raw beacon, so **scanning needs no monitor mode and never disconnects you** — your Wi-Fi keeps working while you scan; listening (`M`, Linux) is a separate key that does disconnect, and says so. Press `L` to record: it keeps scanning while you walk a site and gives min/max/average for signal, clients and channel load, keeping access points you have moved away from. macOS and Windows hand out this detail only to an app allowed to use your location, which magiceth asks for once on macOS and points you to in Settings on Windows; Linux reads it straight from `iw`. Verified live on macOS and Windows 11; on Linux a scan has run on Ubuntu 26.04, the rest not yet — see [docs/WIFI-FINDINGS.md](docs/WIFI-FINDINGS.md) for exactly what is and is not obtainable on each.
 
 ### Cheap things happen by themselves; expensive things need intent
 
@@ -118,11 +118,11 @@ what a "please add this chipset" issue or PR needs.
 
 ## Platform status
 
-| Platform                    | Status                                                                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **macOS 13+** (arm64/amd64) | Read-only diagnostics live-verified; privileged actions manually verified; **Wi-Fi mode** and **Configure mode** live-verified                         |
-| **Windows 11** (x64)        | Identification, diagnostics, ping, DHCP/static profile switching, MAC rolling and **Wi-Fi mode** all verified on real hardware; Configure mode not yet |
-| **Linux** (arm64/amd64)     | Implemented against documented command formats; parsers unit-tested — **verify on real hardware**, Wi-Fi and Configure modes included                  |
+| Platform                    | Status                                                                                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **macOS 13+** (arm64/amd64) | Read-only diagnostics live-verified; privileged actions manually verified; **Wi-Fi mode** and **Configure mode** live-verified                                        |
+| **Windows 11** (x64)        | Identification, diagnostics, ping, DHCP/static profile switching, MAC rolling and **Wi-Fi mode** all verified on real hardware; Configure mode not yet                |
+| **Linux** (arm64/amd64)     | The `.deb` runs on Ubuntu 26.04 (x64): Ethernet readout and a Wi-Fi scan live; privileged actions, listening and Configure mode not yet — **verify on real hardware** |
 
 On Linux the DHCP-vs-static readout is inferred from the address lifetime that `ip -j addr`
 reports, which is the one part of the port readout that has not been checked against a live
@@ -393,8 +393,8 @@ Open Anyway route instead of "damaged"; [docs/RELEASING.md](docs/RELEASING.md) h
 prove the seal is complete before anything is published. Windows shows SmartScreen → More info →
 Run anyway.
 
-The macOS and Windows files, four in all, build from macOS; the Linux ones build on a Linux host
-(`npm run package -- --linux`). The Windows ones need Rosetta on an
+The macOS and Windows files, four in all, build from macOS, and so do the Linux ones
+(`npm run package -- --linux`; a Linux host works too). The Windows ones need Rosetta on an
 Apple Silicon Mac, because electron-builder stamps the version into the `.exe` through an x86 Wine
 it fetches itself (`softwareupdate --install-rosetta`). Both Windows targets are listed in
 `electron-builder.yml`, so one command always builds the installer **and** the portable `.exe` —
