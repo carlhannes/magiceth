@@ -9,6 +9,8 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
 
 ## [Unreleased]
 
+## [0.8.0] – 2026-12-29
+
 ### Added
 
 - **Touch.** Every key in the legend is now a button, the mode cards and list rows are tappable
@@ -44,9 +46,11 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
   Linux under X11. Under Wayland the desktop decides, and the app says where GNOME offers it.
 - **Plugins: `KeyHint.icon`** (API 1, by addition) picks an icon for a key from the app's list, and
   a plugin's screen now has `Tab` in its legend, so it can be left by touch.
+- **An icon of its own**, in place of Electron's: the Ethernet port the app already draws, with a
+  spark.
 - **The start screen sets the computer up.** Under the three modes it lists the tools the app leans
-  on that are missing (`iw`, `curl`, `tcpdump` on a fresh Ubuntu) and `K` installs them with the
-  system's package manager; on Linux, `A` installs, after a confirming press and one prompt, a
+  on that are missing (`iw`, `curl`, `tcpdump` on a fresh Ubuntu), each line a button for the key
+  that fixes it, and `K` installs them with the system's package manager; on Linux, `A` installs, after a confirming press and one prompt, a
   sudoers rule for a fixed helper so that no privileged action asks for a password again (see
   SECURITY.md — it is root for that account). Nothing is shown where nothing is missing.
 - **Listening to the air (Linux, `M` in Wi-Fi mode).** Where the card has monitor mode — the Intel
@@ -60,6 +64,9 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
   plays a capture back for development. Not yet run on a card — LINUX-TEST.md section 7.
 - **Linux builds: a `.deb`** (x64, arm64) next to the AppImage, carrying electron-builder's AppArmor
   profile for Ubuntu 24.04's user-namespace restriction and `tcpdump`, `iw`, `curl` as Recommends.
+  Installed and run on Ubuntu 26.04 on the Fortis laptop (GNOME on Wayland, sandbox on): the start
+  screen, the Ethernet readout, a Wi-Fi scan and Configure's plugin list. Nothing privileged has
+  run there yet.
 - **Profiles on Linux go through NetworkManager** where it manages the port: a connection of the
   app's own, in memory, replaced on every apply and brought back on a replug. Static profiles now
   carry their DNS servers there, and a DHCP profile no longer needs `dhclient`, which Ubuntu 24.04
@@ -384,7 +391,8 @@ initial commit already shipped 0.2.0. Tagging starts at 0.3.0.
 - Platform support for Windows/macOS/Linux (arm64 + amd64); packaging via electron-builder (unsigned).
 - macOS live-verified; Linux/Windows implemented against documented format with unit-tested parsers.
 
-[Unreleased]: https://github.com/carlhannes/magiceth/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/carlhannes/magiceth/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/carlhannes/magiceth/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/carlhannes/magiceth/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/carlhannes/magiceth/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/carlhannes/magiceth/compare/v0.4.0...v0.5.0

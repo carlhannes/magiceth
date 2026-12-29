@@ -356,7 +356,6 @@ function release(): void {
 }
 
 app.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'touch' || e.pointerType === 'pen') setInputMode('touch')
   const el = (e.target as Element | null)?.closest<HTMLElement>(TARGET)
   if (e.button > 0 || !el || el.matches(':disabled')) return
   const press = {
@@ -418,8 +417,14 @@ function fingerUp(e: TouchEvent): void {
 }
 document.addEventListener('touchend', fingerUp, { passive: true })
 document.addEventListener('touchcancel', fingerUp, { passive: true })
-document.addEventListener('pointerup', (e) => lift(e, false))
-document.addEventListener('pointercancel', (e) => lift(e, true))
+// The keys change their looks after the press has counted, not when the finger lands: by touch the
+// legend can be a row shorter, and a list scrolled to its end would move out from under the finger.
+function pointerEnd(e: PointerEvent, cancelled: boolean): void {
+  lift(e, cancelled)
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') setInputMode('touch')
+}
+document.addEventListener('pointerup', (e) => pointerEnd(e, false))
+document.addEventListener('pointercancel', (e) => pointerEnd(e, true))
 
 // After a tap the browser sends the mouse events it makes up for old pages — mousedown, mouseup,
 // click — at the same point. The tap has already acted and often changed the screen, so they would

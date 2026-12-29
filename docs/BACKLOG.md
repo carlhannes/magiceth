@@ -376,9 +376,8 @@ carries `"protocol": "dhcp"` as a second signal.
   creates the output file in the user's scratch directory and tcpdump, which drops to its own user,
   writes through the inherited descriptor. If AppArmor denies that, `journalctl -k -g apparmor`
   says so and `tcpdump … | cat >> file` is the fallback. LINUX-TEST.md step 3.5 checks it.
-- **Linux builds have not been built on a Linux host or installed on one yet.** Whether
-  `npm run package -- --linux` works from macOS (electron-builder's darwin `fpm`) is also
-  unverified; LINUX-TEST.md says to build on the laptop if it does not.
+- **Only the x64 `.deb` has run on Linux.** Built on a Mac, it installed and ran on Ubuntu 26.04
+  (2026-12-29). The AppImages, the arm64 `.deb` and a build on a Linux host have not been tried.
 
 ## Notices never clear on their own
 
