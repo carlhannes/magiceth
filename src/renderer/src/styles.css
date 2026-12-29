@@ -445,7 +445,8 @@ body {
 .key:not(:disabled):active .cap,
 .profile:active,
 .selector .chip:not(.inert):active,
-.mode-card:active {
+.mode-card[data-press]:active,
+.setup-line[data-press]:active {
   background: color-mix(in srgb, var(--accent) 35%, var(--dim));
 }
 
@@ -1037,12 +1038,13 @@ body {
 }
 
 /* --- Touch ---
-   Rows, chips and mode cards are tap targets: a tap on one becomes the key that
+   Rows, chips, mode cards and fixable setup lines are tap targets: a tap on one becomes the key that
    does the same thing (main.ts). No text selection on them, so a double tap opens instead of
    highlighting, and no double-tap zoom delay. */
 .profile,
 .selector .chip,
-.mode-card {
+.mode-card[data-press],
+.setup-line[data-press] {
   cursor: pointer;
   touch-action: manipulation;
   user-select: none;
@@ -1059,11 +1061,35 @@ body {
   color: var(--warn);
 }
 
+/* Each line is a row of its own: the key that fixes it, then what it is. A line the app can fix
+   is a button, outlined like one, as tall as anything else a finger has to hit. */
 .setup-line {
   grid-column: 2;
+  display: grid;
+  grid-template-columns: 1.75em 1fr;
+  align-items: baseline;
+  gap: 12px;
   margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   font-size: 13px;
   color: var(--muted);
+}
+
+.setup-line[data-press] {
+  min-height: var(--target);
+  border-color: var(--dim);
+}
+
+/* Drawn like a list row's index: the keycap the line stands for. */
+.setup-line .sk {
+  color: var(--text);
+  background: var(--dim);
+  border-radius: 5px;
+  padding: 2px 0;
+  font-size: 12px;
+  text-align: center;
 }
 
 .setup-line b {

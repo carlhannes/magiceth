@@ -39,11 +39,15 @@ export function setupBusy(): boolean {
 export function renderSetupCard(): string {
   const list = todo()
   if (list.length === 0) return ''
+  // A line the app can put right is a button for its key, like the mode cards above it; one it
+  // cannot is text that says what to do instead.
   const lines = list
-    .map(
-      (item) =>
-        `<p class="setup-line"><b>${escapeHtml(item.label)}</b> — ${escapeHtml(item.detail)}</p>`
-    )
+    .map((item) => {
+      const text = `<span><b>${escapeHtml(item.label)}</b> — ${escapeHtml(item.detail)}</span>`
+      if (!item.canInstall) return `<p class="setup-line"><span></span>${text}</p>`
+      const key = escapeHtml(item.key)
+      return `<p class="setup-line" data-press="${key}"><span class="sk">${key.toUpperCase()}</span>${text}</p>`
+    })
     .join('')
   return `
       <div class="mode-card setup">
